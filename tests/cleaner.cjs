@@ -27,3 +27,36 @@ for(const mode of ['all','dark','light']){
  assert.equal(p.pixel(90,110),137)
  console.log('OK',mode,count,p.pixel(134,103))
 }
+for(const mode of ['outline','outlineBlack']){
+ const bg=120,line=mode==='outline'?255:0;
+ const p=pixels((x,y)=>{
+   let r=Math.max(Math.abs(x-140),Math.abs(y-105));
+   return r<10?255-line:r<15?line:bg
+ });
+ let m=pixels((x,y)=>[0,0,0,Math.abs(x-140)<25&&Math.abs(y-105)<25?255:0]);
+ let size=C.repair(p,m,{x:0,y:0,w:W,h:H},mode,30,2,'auto',4);
+ assert(size>=29*29);assert.equal(p.pixel(140,105),bg);assert.equal(p.pixel(152,105),bg);
+ console.log('OK',mode,'filled interior',size)
+}
+function dotScreen(x,y){
+ const dx=((x+Math.round(3*Math.sin(y/18)))%12)-6,dy=(y%12)-6;
+ return Math.floor(158+x/10+y/8-(dx*dx+dy*dy<5?106:0))
+}
+function benchmark(method){
+ const p=pixels(dotScreen),m=pixels((x,y)=>[0,0,0,Math.hypot(x-140,y-105)<24?255:0]);
+ const points=[];
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    if(Math.hypot(x-140,y-105)<24)points.push([x,y])
+ }
+ const im=p.getImageData().data;
+ for(const [x,y] of points)im.fill(255,(y*W+x)*4,(y*W+x)*4+3);
+ p.putImageData({data:im});
+ C.repair(p,m,{x:0,y:0,w:W,h:H},'all',42,0,method);
+ let abs=0;
+ for(const [x,y] of points)abs+=Math.abs(p.pixel(x,y)-dotScreen(x,y));
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(Math.hypot(x-140,y-105)>=24)assert.equal(p.pixel(x,y),dotScreen(x,y));
+ return abs/points.length
+}
+const baselineError=benchmark('smooth'),repairedError=benchmark('auto');
+assert(repairedError<baselineError);
+console.log('OK curved dots · MAE',baselineError.toFixed(2),'to',repairedError.toFixed(2),'· pixels outside selection unchanged')

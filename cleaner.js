@@ -1,5 +1,5 @@
 /* Local raster operations. Pixel coordinates are always in source resolution. */
-const Cleaner = (() => {
+function makeCleaner(){
   // Flood the dominant paper colour. A second exterior flood separates enclosed
   // ink islands from the outline, its shadows and the art outside the bubble.
   function bubble(ctx, px, py, tolerance=34) {
@@ -104,7 +104,197 @@ const Cleaner = (() => {
     }
     pass(src,tmp,w,h,1,w);pass(tmp,out,h,w,w,1);return out
   }
-  function repair(ctx,mask,rect,mode,threshold,spread){
+  // The known ring is the only source of colour information. Fill a front
+  // with coherent translated exemplars, reserving diffusion for flat patches.
+  function textureFill(d,w,h,hole,light,order,count,guide,method){
+    const n=w*h,filled=new Uint8Array(n),flow=new Int32Array(n),valid=new Uint8Array(n);
+    const integral=new Int32Array((w+1)*(h+1)),stride=w+1;
+    for(let y=0;y<h;y++){
+      let row=0;
+      for(let x=0;x<w;x++){
+        let p=y*w+x,k=(y+1)*stride+x+1;
+        row+=hole[p]?1:0;
+        integral[k]=integral[k-stride]+row;
+        if(hole[p])light[p]=0
+      }
+    }
+    const half=count>110000?8:count>35000?6:4;
+    const rad=half+6, span=2*rad+1;
+    if(span>=w||span>=h)return;
+    let donors=[];
+    for(let y=rad;y<h-rad;y++)for(let x=rad;x<w-rad;x++){
+      let p=y*w+x,t=(y-rad)*stride+x-rad;
+      if(integral[t]+integral[t+span*stride+span]===integral[t+span]+integral[t+span*stride]){
+        valid[p]=1;donors.push(p)
+      }
+    }
+    if(!donors.length)return;
+    const scratch=new Int32Array(span*span),weight=new Float32Array(span*span);
+    const shortlist=12,sc=new Float64Array(shortlist),candidates=new Int32Array(shortlist);
+    const visited=new Int32Array(n);
+    let seed=6589;
+    const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+    let center,X,Y,pts,fastN,pass=0,top,limit,indices=new Int32Array(26),targetMean;
+    function inspect(q){
+      if(!valid[q]||visited[q]===pass)return;
+      visited[q]=pass;
+      const dx=q%w-X,dy=Math.floor(q/w)-Y;
+      let sum=0,sq=0;
+      for(let j=0;j<fastN;j++){
+        let off=indices[j],v=light[center+off]-light[q+off];
+        sum+=v;sq+=v*v
+      }
+      const score=(sq-.89*sum*sum/fastN)/fastN+.0018*(dx*dx+dy*dy);
+      if(score>=limit)return;
+      let k=shortlist-1;
+      while(k>0&&score<sc[k-1]){sc[k]=sc[k-1];candidates[k]=candidates[k-1];k--}
+      sc[k]=score;candidates[k]=q;limit=sc[shortlist-1]
+    }
+    // Overlap samples beside the new patch have more weight than older copies.
+    for(let z=0;z<count;z++){
+      center=order[z];if(filled[center])continue;
+      X=center%w;Y=Math.floor(center/w);
+      pts=0;let lo=256,hi=-1,total=0,ws=0;
+      let votes=new Map();
+      for(let j=Math.max(-rad,-Y);j<=Math.min(rad,h-Y-1);j++)
+      for(let i=Math.max(-rad,-X);i<=Math.min(rad,w-X-1);i++){
+        let off=j*w+i,p=center+off;
+        if(hole[p]&&!filled[p])continue;
+        let wt=(hole[p]?.50:1)*(1.45-.8*Math.max(Math.abs(i),Math.abs(j))/rad);
+        scratch[pts]=off;weight[pts++]=wt;total+=light[p]*wt;ws+=wt;
+        lo=Math.min(lo,light[p]);hi=Math.max(hi,light[p]);
+        if(flow[p])votes.set(flow[p],(votes.get(flow[p])||0)+1)
+      }
+      targetMean=total/ws;
+      let best=-1,bias=[0,0,0],cost=Infinity;
+      if(pts>5&&hi-lo>=(method==='texture'?2:10)){
+        pass++;sc.fill(Infinity);limit=Infinity;fastN=Math.min(indices.length,pts);
+        for(let j=0;j<fastN;j++)indices[j]=scratch[Math.floor((j+.15+.7*rand())*pts/fastN)];
+        for(let shift of votes.keys()){
+          const q=center+shift;inspect(q);
+          for(let yy=-1;yy<=1;yy++)for(let xx=-1;xx<=1;xx++)inspect(q+xx+yy*w)
+        }
+        // Dense local search preserves the phase of screen dots. Larger
+        // selections use a seeded sparse search with neighbourhood refinement.
+        const radius=count<24000?44:count<90000?31:19;
+        const step=count<35000?1:count<120000?2:3;
+        for(let y=Math.max(rad,Y-radius);y<=Math.min(h-rad-1,Y+radius);y+=step)
+          for(let x=Math.max(rad,X-radius);x<=Math.min(w-rad-1,X+radius);x+=step)inspect(y*w+x);
+        let rounds=count>65000?130:440;
+        for(let k=0;k<rounds;k++)inspect(donors[Math.floor(rand()*donors.length)]);
+        const seeds=candidates.slice(0,6);
+        for(let q of seeds)if(q)for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++)inspect(q+j*w+i);
+        for(let k=0;k<shortlist&&Number.isFinite(sc[k]);k++){
+          let q=candidates[k],sum=0,err=0,dr=0,dg=0,db=0;
+          for(let j=0;j<pts;j++){
+            let a=center+scratch[j],b=q+scratch[j],wt=weight[j],dl=light[a]-light[b];
+            sum+=dl*wt;err+=dl*dl*wt;
+            dr+=(d[a*4]-d[b*4])*wt;dg+=(d[a*4+1]-d[b*4+1])*wt;db+=(d[a*4+2]-d[b*4+2])*wt
+          }
+          dr/=ws;dg/=ws;db/=ws;sum/=ws;
+          let dx=q%w-X,dy=Math.floor(q/w)-Y,consensus=(votes.get(q-center)||0)/pts;
+          let score=(err/ws-.98*sum*sum+.025*(dr*dr+dg*dg+db*db)+.0012*(dx*dx+dy*dy))*(1-.48*consensus);
+          if(score<cost){cost=score;best=q;bias=[dr,dg,db]}
+        }
+      }
+      const transfer=best>=0?best-center:0;
+      const mix=method==='texture'?1:Math.min(1,Math.max(0,(hi-lo-9)/14));
+      for(let j=Math.max(-half,-Y);j<=Math.min(half,h-Y-1);j++)
+      for(let i=Math.max(-half,-X);i<=Math.min(half,w-X-1);i++){
+        let p=center+j*w+i;if(!hole[p]||filled[p])continue;
+        let idx=p*4,from=(p+transfer)*4;
+        if(transfer){
+          for(let k=0;k<3;k++){
+            let v=d[from+k]+Math.min(36,Math.max(-36,bias[k]))*.93;
+            d[idx+k]=v*mix+(1-mix)*guide[idx+k]
+          }
+          d[idx+3]=d[from+3];flow[p]=transfer
+        }
+        filled[p]=1;light[p]=.299*d[idx]+.587*d[idx+1]+.114*d[idx+2]
+      }
+    }
+    // Reconcile seams in overlapping patches. The original pixels carry
+    // higher confidence than predictions. Source patches are always unmasked.
+    if(count>130000||!count)return;
+    const spacing=count>48000?6:3;
+    const ptsList=[];
+    for(let i=0;i<count;i++){
+      const p=order[i];
+      if((p%w)%spacing===0&&Math.floor(p/w)%spacing===0)ptsList.push(p)
+    }
+    const sumRGB=new Float32Array(n*4),trials=new Int32Array(64);
+    for(let iter=0;iter<2;iter++){
+      sumRGB.fill(0);
+      for(let center of ptsList){
+        const x=center%w,y=Math.floor(center/w);
+        const r=half+3;
+        if(x<r||y<r||x+r>=w||y+r>=h)continue;
+        let t=0,wt=0,slots=0,best=Infinity,bq=0,br=0,bg=0,bb=0;
+        pass++;
+        for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){
+          let k=j*w+i,p=center+k;
+          if(flow[p]&&slots<trials.length){
+            let q=center+flow[p];
+            if(valid[q]&&visited[q]!==pass){visited[q]=pass;trials[slots++]=q}
+          }
+          if((i+j)%2)continue;
+          let a=hole[p]?(iter?.44:.23):1;
+          scratch[t]=k;weight[t++]=a;wt+=a
+        }
+        if(slots===0)continue;
+        for(let k=0;k<slots;k++){
+          let shift=trials[k]-center;
+          for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
+            let q=center+shift+j*w+i;
+            if(!valid[q])continue;
+            let dr=0,dg=0,db=0,sd=0,sq=0;
+            for(let a=0;a<t;a++){
+              let p1=center+scratch[a],p2=q+scratch[a],v=light[p1]-light[p2],b=weight[a];
+              sd+=b*v;sq+=b*v*v;
+              dr+=b*(d[p1*4]-d[p2*4]);dg+=b*(d[p1*4+1]-d[p2*4+1]);db+=b*(d[p1*4+2]-d[p2*4+2])
+            }
+            sd/=wt;dr/=wt;dg/=wt;db/=wt;
+            let cost=sq/wt-.96*sd*sd+.02*(dr*dr+dg*dg+db*db);
+            if(cost<best){best=cost;bq=q;br=dr;bg=dg;bb=db}
+          }
+        }
+        if(!bq)continue;
+        flow[center]=bq-center;
+        const norm=1/Math.pow(36+best,.9);
+        for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){
+          let p=center+i+j*w;if(!hole[p])continue;
+          let k=p*4,a=(bq+i+j*w)*4,g=norm*(r+1-Math.abs(i))*(r+1-Math.abs(j));
+          sumRGB[k]+=(d[a]+br*.86)*g;sumRGB[k+1]+=(d[a+1]+bg*.86)*g;sumRGB[k+2]+=(d[a+2]+bb*.86)*g;sumRGB[k+3]+=g
+        }
+      }
+      for(let i=0;i<count;i++){
+        const p=order[i],k=p*4,alpha=sumRGB[k+3];
+        if(alpha<=0)continue;
+        let blend=method==='texture'?.5:.8;
+        for(let j=0;j<3;j++)d[k+j]=d[k+j]*(1-blend)+blend*sumRGB[k+j]/alpha;
+        light[p]=.299*d[k]+.587*d[k+1]+.114*d[k+2]
+      }
+    }
+  }
+
+  // A closed outline and its interior form one mask, even when the text
+  // and outline have opposite luminances. Keep all pixels outside the ROI.
+  function outlineMask(body,light,w,h,threshold,dark,seal){
+    const n=w*h,edge=new Uint8Array(n),exterior=new Uint8Array(n),q=new Int32Array(n);
+    for(let p=0;p<n;p++)if(body[p]&&(dark?light[p]<=threshold:light[p]>=255-threshold))edge[p]=1;
+    const closed=extrema(extrema(edge,w,h,seal,true),w,h,seal,false);
+    let i=0,j=0;
+    function add(p){if(!exterior[p]&&!closed[p]){exterior[p]=1;q[j++]=p}}
+    for(let p=0;p<n;p++)if(!body[p]||p%w===0||p%w===w-1||p<w||p>=n-w)add(p);
+    while(i<j){
+      let p=q[i++];if(p%w>0)add(p-1);if(p%w<w-1)add(p+1);
+      if(p>=w)add(p-w);if(p<n-w)add(p+w)
+    }
+    for(let p=0;p<n;p++)edge[p]=body[p]&&!exterior[p]?1:0;
+    return edge
+  }
+
+  function repair(ctx,mask,rect,mode,threshold,spread,method='auto',seal=5){
     let {x,y,w,h}=rect;
     if(w<=0||h<=0)return 0;
     const im=ctx.getImageData(x,y,w,h),d=im.data,m=mask.getImageData(x,y,w,h).data;
@@ -115,6 +305,7 @@ const Cleaner = (() => {
       light[i]=.299*d[k]+.587*d[k+1]+.114*d[k+2]
     }
     if(mode==='all')marked.set(body);
+    else if(mode==='outline'||mode==='outlineBlack')marked.set(outlineMask(body,light,w,h,threshold,mode==='outlineBlack',seal));
     else{
       const s=Math.max(4,Math.min(32,Math.round(ctx.canvas.width/100)));
       const dark=mode==='dark';
@@ -163,9 +354,11 @@ const Cleaner = (() => {
       for(let s=p*4;s<p*4+3;s++)buf[s]=.25*(buf[s-4]+buf[s+4]+buf[s-4*w]+buf[s+4*w])
     }
     for(let t=0;t<tail;t++)for(let i=q[t]*4;i<q[t]*4+4;i++)d[i]=buf[i];
+    if(method!=='smooth')textureFill(d,w,h,todo,light,q,tail,buf,method);
     ctx.putImageData(im,x,y);
     return count
   }
   return {bubble,repair}
-})();
+}
+const Cleaner=makeCleaner();
 if(typeof module!=='undefined')module.exports=Cleaner;
