@@ -1,4 +1,4 @@
-# Inkora Studio 2
+# Inkora Studio V3
 
 Editor webtoon statis dalam bahasa Indonesia. Semua pemrosesan gambar, huruf dan naskah berjalan di browser. Aplikasi tidak mengirimkan materi yang diimpor ke server dan tidak memerlukan token, model bahasa, atau instalasi Node.js.
 
@@ -15,14 +15,43 @@ Jangan sertakan halaman komik pribadi, berkas proyek, naskah, atau font berlisen
 
 Dokumentasi [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
 
-## Memperbarui dari versi pertama
+## Memperbarui dari V1 atau V2
 
-Unduh proyek lama dalam format .inkora untuk cadangan. Unggah versi mandiri sebagai index.html atau perbarui semua berkas dari ZIP. Jangan mencampur skrip lama dengan skrip baru. Gunakan alamat situs yang sama supaya penyimpanan lokal tetap dapat diakses. Versi ini bisa membuka proyek versi pertama. Simpan salinan proyek terpisah jika ingin mempertahankan versi lama.
+Unduh proyek lama dalam format .inkora untuk cadangan. Unggah versi mandiri sebagai index.html atau perbarui semua berkas dari ZIP. Jangan mencampur skrip lama dengan skrip baru. Gunakan alamat situs yang sama supaya penyimpanan lokal tetap dapat diakses. Versi ini bisa membuka proyek V1 dan V2. Simpan salinan proyek terpisah jika ingin mempertahankan versi lama.
+
+## Yang baru di V3
+
+Tanda V3 terlihat di dekat logo, termasuk di HP. Untuk mencoba tanpa mengimpor gambar, buka menu judul proyek → **Latihan Multi V3**. Latihan menambahkan satu halaman. Pilih **Multi → Pindai** dan seret kotak mengelilingi seluruh contoh. Targetnya enam area dalam urutan baca. Pilih **Bersihkan** atau buka **Naskah** dan masukkan enam dialog berikut.
+
+```text
+Tiga malam kemudian...
+Di observatorium.
+Kau lihat itu?
+Bintang jatuh!
+Buatlah permohonan.
+TERKIRIM
+```
+
+### Multi balon
+
+- **Ketuk** untuk memilih satu bagian. Ketuk lagi untuk melepasnya. Pada kotak atau balon yang tersambung, ketuk tiap sisi secara terpisah.
+- **Area** untuk membuat satu kotak per dialog. Pilih jenis, lalu seret mengelilingi teks saja. Ulangi sesuai kebutuhan. Saat pembersihan diaktifkan, seluruh isi kotak diganti berdasarkan piksel di tepinya. Jangan masukkan garis balon atau gambar yang perlu dipertahankan. Matikan **Bersihkan saat diisi** jika hanya ingin meletakkan teks.
+- **Pindai** untuk memilih beberapa balon dalam sekali seret. Pilih arah baca (kiri ke kanan atau kanan ke kiri). Pusat balon harus berada di dalam kotak seleksi. Untuk halaman panjang, pindai per panel.
+- Periksa nomor dan jenis balon di **Properti**. Gunakan panah naik untuk mengubah urutan dan tanda silang untuk melepas satu balon. Jenis di antrean menentukan gaya teks. Pembersihan mengikuti bentuk yang terdeteksi. Jika bentuknya salah, lepas pilihan dan tandai sendiri dengan **Area**.
+- Di HP, lipat panel Properti untuk memperluas kanvas. Gunakan dua jari untuk menggeser atau memperbesar. Pilih **Buka naskah** untuk menempel terjemahan. Gunakan tombol **Isi naskah** setelah urutannya benar. Urungkan membatalkan satu batch sekaligus.
+
+### Gaya balon
+
+Pilih layer teks → **Properti → Gaya balon** di bawah Tipografi. Tentukan jenis, atur gaya teks, lalu pilih **Simpan gaya**. Jenis yang tersedia meliputi Dialog, Narasi kotak, Balon menyatu, Pikiran / sinar, Panel sistem, dan Efek suara. Efek suara dipilih secara manual. Nama yang sama memperbarui gaya lama untuk jenis tersebut. Tiap jenis bisa memuat hingga 60 gaya.
+
+Pilih **Muat gaya** untuk layer aktif. Gaya terbaru menjadi gaya utama yang digunakan oleh penempatan otomatis. Pilih gaya lain dan tekan **Jadikan utama** untuk menggantinya. Sakelar **Pakai otomatis per jenis** mengendalikan penerapan otomatis. Ukuran masih dapat mengecil bila penyesuaian ukuran teks aktif. Posisi, perspektif, isi, dan visibilitas layer tetap independen.
+
+Koleksi gaya tersimpan di browser untuk alamat web ini. Untuk memindahkannya atau mencadangkannya, pilih **Ekspor semua** lalu **Impor gaya** dengan berkas JSON. Berkas proyek .inkora menyimpan layer, tipografi yang sudah diterapkan, dan font proyek. Koleksi preset dicadangkan terpisah. Jika menggunakan font impor, masukkan font yang sama di proyek tujuan.
 
 ## Smart Repair
 
 1. Mulai dari gambar asli. Jika gambar sudah telanjur buram, urungkan perubahan terlebih dahulu. Alat ini memperkirakan bagian yang tertutup dari contoh piksel lain.
-2. Pilih **Pulihkan** dan gunakan **Otomatis** dahulu. Untuk titik raster atau garis tekstur rapat, bandingkan hasil dengan **Pola**. Untuk bidang warna polos, gunakan **Halus**.
+2. Pilih **Pulihkan** dan gunakan **Otomatis** dahulu. Untuk titik raster atau garis tekstur rapat, bandingkan hasil dengan **Pola**. Gunakan **Garis** saat garis atau pola lurus terlihat di kedua sisi seleksi. Untuk bidang warna polos dan panel gradasi, gunakan **Gradasi**.
 3. Saat menghapus efek suara besar, aktifkan **Gabungkan sapuan**, lalu tandai seluruh huruf beserta garis tepinya dengan kuas. Sisakan pola sehat di sekeliling huruf. Ketuk **Pulihkan** pada bilah di atas kanvas. Jika tumpukan sapuan dimatikan, alat bekerja setelah setiap sapuan.
 4. Untuk huruf dengan bingkai putih yang tertutup, pilih **Kotak → Huruf bertepi putih** dan seret kotak rapat di sekeliling satu huruf. Hindari memasukkan bagian putih lain. Tingkatkan **Penutup celah** bila tepi terputus sedikit. Jika huruf bertumpuk, coba kuas manual dengan **Seluruh sapuan**. Ada juga mode tepi hitam.
 5. Tekan dan tahan **Tahan untuk lihat awal** untuk membandingkan dengan kondisi sesaat sebelum pemulihan. Gunakan **Urungkan** jika hasilnya kurang baik. Untuk garis wajah atau bagian gambar yang unik, gunakan kloning manual.
@@ -61,7 +90,9 @@ Unduh proyek lama dalam format .inkora untuk cadangan. Unggah versi mandiri seba
 
 ## Batas teknis
 
-Pembersih balon mencari warna dominan, membatasi wilayah yang terhubung, dan mengisi bagian tertutup di dalamnya. Balon terbuka, dua balon yang bagian dalamnya menyambung, dan dekorasi di bagian dalam dapat memberi hasil yang keliru. Pulihkan menggunakan pencarian potongan tekstur lokal, koreksi warna, dan penyatuan bagian yang bertumpang tindih. Mode Halus memakai interpolasi piksel dari tepi seleksi. Garis, tulisan timbul, tekstur padat, dan objek yang tertutup tulisan bisa membutuhkan kloning manual. Simpan gambar asli secara terpisah.
+Pendeteksi menelusuri kontur luar dan pasangan lekukan untuk memisahkan dua bidang yang menyatu. Pola berkas sinar dan panel sistem biru-sian memakai pemeriksaan tersendiri. Bersih menghapus tinta gelap pada latar putih dan memperkirakan warna panel sistem dari sekeliling tulisan bertepi hitam. Balon terbuka, tiga atau lebih lobus, tulisan menyentuh garis luar, latar ramai dan panel berwarna lain mungkin perlu Area, Pulihkan atau kloning manual. Simpan gambar asli terpisah.
+
+Smart Repair mengisi warna dengan interpolasi harmonik bertingkat. Mode Otomatis memeriksa detail di tepi lalu mencocokkan potongan tekstur bila perlu. Metode Garis mencari pergeseran yang berulang dalam sampel di luar seleksi, kemudian menghubungkan piksel yang cocok di kedua sisi. Alat ini memperkirakan detail yang hilang. Wajah, rambut, tulisan bertumpuk dan garis melengkung yang tertutup sepenuhnya masih dapat membutuhkan perbaikan manual.
 
 Impor halaman dibatasi hingga 43 juta piksel dan 32.767 piksel per sisi. Batas efektif bisa lebih rendah, tergantung browser serta RAM. Potong strip panjang menjadi beberapa halaman jika dibutuhkan. Proses pemulihan dibatasi sekitar 1,9 juta piksel per seleksi termasuk tepi sampel. Bekerjalah per kata atau per baris untuk mengurangi beban.
 
@@ -83,6 +114,7 @@ Impor halaman dibatasi hingga 43 juta piksel dan 32.767 piksel per sisi. Batas e
 
 Untuk menjalankan versi kode sumber di komputer, dari folder hasil ekstraksi jalankan `python3 -m http.server 8000`, lalu buka `http://localhost:8000/`. Untuk memeriksa algoritma pembersih jika Node.js tersedia, jalankan `node tests/cleaner.cjs` dari akar folder.
 
+- `bubbles.js` menelusuri bentuk dan memisahkan balon. `multi.js` mengelola seleksi serta latihan. `styles.js` menyimpan, memuat, mengimpor dan mengekspor gaya.
 - `editor.js` mengatur kanvas, alat, tipografi, berkas dan proyek.
 - `cleaner.js` berisi algoritma pembersihan piksel. `repair-ui.js` mengatur seleksi, pemrosesan di Web Worker, dan perbandingan hasil.
 - `effects.js` menangani pemetaan perspektif empat titik dan gradasi warna.
@@ -92,7 +124,11 @@ Untuk menjalankan versi kode sumber di komputer, dari folder hasil ekstraksi jal
 - `fonts/` memuat font lokal. Lisensi SIL Open Font License disertakan untuk masing-masing keluarga yang menggunakannya. Inkora Comic dibuat khusus untuk editor ini dan bebas digunakan, disematkan, diubah, atau dibagikan.
 
 
-## Pengujian versi 2
+## Pengujian V3
+
+Lima contoh JPEG pada ukuran sumber menghasilkan 2 kotak narasi, 2 dialog menyatu, 4 dialog dari dua pasang balon, 1 balon bersinar, dan 1 panel sistem. Pengujian membandingkan masing-masing area teks tetangga sebelum dan sesudah satu sisi dibersihkan. Pada contoh kotak, gambar sudah hampir kosong sehingga uji berfokus pada bentuk dan titik tengah. Hasil lima contoh ini belum mewakili seluruh jenis komik.
+
+Dari folder sumber, jalankan `node tests/repair-v3.cjs` untuk menguji gradasi, garis miring dan pola titik dengan referensi piksel asli. Uji tambahan `node tests/multi-v3.cjs` memerlukan @napi-rs/canvas hanya ketika menjalankan pengujian. Halaman latihan diuji pada tiga skala.
 
 Uji regresi tanpa dependensi tambahan tersedia melalui `node tests/cleaner.cjs` dan `node tests/effects.cjs`. Pengujian mencakup balon terbuka dan tertutup, huruf bertepi putih atau hitam, pola titik, perlindungan piksel di luar seleksi, serta geometri perspektif dan pemetaan balik.
 
@@ -100,8 +136,9 @@ Untuk uji pola, enam potongan dari satu tangkapan layar JPEG 674 × 1536 piksel 
 
 | Metode | MAE | PSNR |
 | --- | ---: | ---: |
-| Halus, algoritma versi pertama | 14,97 | 22,73 dB |
-| Otomatis | 8,52 | 27,48 dB |
-| Pola | 8,61 | 27,44 dB |
+| Otomatis V2 | 8,52 | 27,48 dB |
+| Gradasi V3 | 14,68 | 23,09 dB |
+| Otomatis V3 | 8,37 | 27,70 dB |
+| Pola V3 | 8,45 | 27,62 dB |
 
 Uji ini tidak mengukur akurasi deteksi huruf, tidak menggunakan model ML sebagai pembanding, dan tidak menjamin hasil pada gambar lain. Gambar pengguna tidak disertakan. Untuk mengulang pengukuran, gunakan JPEG sumber yang sama dan pustaka jpeg-js pada lingkungan uji Node, kemudian jalankan `node tests/benchmark.cjs lokasi-gambar.jpg`. Pustaka itu hanya untuk menguji, aplikasi tetap berfungsi tanpa instalasi.

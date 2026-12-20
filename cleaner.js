@@ -130,11 +130,11 @@ function makeCleaner(){
     }
     if(!donors.length)return;
     const scratch=new Int32Array(span*span),weight=new Float32Array(span*span);
-    const shortlist=12,sc=new Float64Array(shortlist),candidates=new Int32Array(shortlist);
+    const shortlist=18,sc=new Float64Array(shortlist),candidates=new Int32Array(shortlist);
     const visited=new Int32Array(n);
     let seed=6589;
     const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
-    let center,X,Y,pts,fastN,pass=0,top,limit,indices=new Int32Array(26),targetMean;
+    let center,X,Y,pts,fastN,pass=0,top,limit,indices=new Int32Array(36),targetMean;
     function inspect(q){
       if(!valid[q]||visited[q]===pass)return;
       visited[q]=pass;
@@ -294,6 +294,104 @@ function makeCleaner(){
     return edge
   }
 
+  // Mask-aware pyramid. Average known samples only, then solve Laplace's
+  // equation from the coarsest scale back to the original pixel grid.
+  // This carries long gradients across wide words without radial streaks.
+  function harmonic(d,hole,w,h,indices,count){
+    const a=Math.ceil(w/2),b=Math.ceil(h/2);
+    if(Math.min(a,b)>1&&count>3){
+      const low=new Float32Array(4*a*b),missing=new Uint8Array(a*b),list=new Int32Array(a*b);
+      let len=0;
+      for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){
+        const p=y*w+x,q=(y>>1)*a+(x>>1);let n=0;
+        for(let j=0;j<2&&j+y<h;j++)for(let i=0;i<2&&x+i<w;i++){
+          const t=p+j*w+i;if(hole[t])continue;
+          for(let k=0;k<4;k++)low[q*4+k]+=d[t*4+k];n++
+        }
+        if(n){for(let k=0;k<4;k++)low[q*4+k]/=n}
+        else{missing[q]=1;list[len++]=q}
+      }
+      if(len)harmonic(low,missing,a,b,list,len);
+      for(let i=0;i<count;i++){
+        const p=indices[i],x=p%w,y=p/w|0,u=x>>1,v=y>>1;
+        const dx=x%2?(u<a-1?1:0):(u>0?-1:0),dy=y%2?(v<b-1?a:0):(v>0?-a:0);
+        const q=v*a+u;
+        for(let k=0;k<4;k++)d[4*p+k]=(9*low[4*q+k]+3*low[4*(q+dx)+k]+3*low[4*(q+dy)+k]+low[4*(q+dx+dy)+k])/16
+      }
+    }
+    const cycles=count<1000?34:count<30000?18:10;
+    for(let sweep=0;sweep<cycles;sweep++)for(let j=0;j<count;j++){
+      const p=indices[sweep%2?count-1-j:j],col=p%w;
+      let l=col?4*p-4:4*p,r=col===w-1?4*p:4*p+4,t=p<w?4*p:4*(p-w),b=p>=w*(h-1)?4*p:4*(p+w);
+      for(let k=0;k<4;k++)d[4*p+k]=.25*(d[l+k]+d[r+k]+d[t+k]+d[b+k])
+    }
+  }
+  function hasDetail(hole,light,w,h,order,count){
+    let edge=0,n=0;
+    for(let i=0;i<count;i++){
+      const p=order[i];if(p<w*2||p>=w*(h-2)||p%w<2||p%w>=w-2)continue;
+      for(const v of [1,-1,w,-w]){
+        if(hole[p+v]||hole[p+2*v])continue;
+        n++;if(Math.abs(light[p+v]-light[p+2*v])>7)edge++
+      }
+    }
+    return n>0&&edge>=Math.max(3,n*.027)
+  }
+
+  // Seek a translation that continues high-contrast structure on both
+  // sides of the selection. Score only the visible ring, never hidden RGB.
+  // Repeated screen tones can have a non-unit period, unlike straight ink.
+  function bridge(d,w,h,hole,L,order,count,force){
+    const reach=18,ring=extrema(hole,w,h,reach,true),edge=[],n=w*h;
+    for(let i=w+1;i<n-w-1;i++){
+      if(!ring[i]||hole[i]||hole[i-1]||hole[i+1]||hole[i-w]||hole[i+w]||i%w<1||i%w===w-1)continue;
+      const contrast=Math.max(Math.abs(L[i-1]-L[i]),Math.abs(L[i+1]-L[i]),Math.abs(L[i-w]-L[i]),Math.abs(L[i+w]-L[i]));
+      if(contrast>14)edge.push(i)
+    }
+    if(edge.length<14)return 0;
+    let chosen,score=Infinity;
+    const step=Math.max(1,Math.floor(edge.length/620));
+    for(let dy=0;dy<=reach;dy++)for(let dx=dy?-reach:1;dx<=reach;dx++){
+      const length=Math.hypot(dx,dy);
+      if(length>reach||Math.abs(dx)>=w||dy>=h)continue;
+      let sum=0,m=0;
+      const shift=dy*w+dx;
+      for(let j=0;j<edge.length;j+=step){
+        const p=edge[j],x=p%w;
+        for(let s=-1;s<=1;s+=2){
+          const q=p+s*shift;
+          if(q<0||q>=n||hole[q]||x+s*dx<0||x+s*dx>=w)continue;
+          sum+=Math.min(85,Math.abs(L[p]-L[q]));m++
+        }
+      }
+      if(m<edge.length/step*.85)continue;
+      const loss=sum/m+length*.16;
+      if(loss<score){chosen=[shift,dx];score=loss}
+    }
+    if(!chosen||score>(force?24:4.3))return 0;
+    const [shift,dx]=chosen,limit=force?46:15;
+    let done=0;
+    // Each lattice ray is processed once. If the far side disagrees,
+    // retain the independent harmonic or texture estimate for that ray.
+    for(let i=0;i<count;i++){
+      const p=order[i],x=p%w;
+      const start=p-shift;
+      if(start<0||x-dx<0||x-dx>=w||hole[start])continue;
+      let end=p+shift,z=x+dx;
+      while(end<n&&z>=0&&z<w&&hole[end]){end+=shift;z+=dx}
+      if(end>=n||z<0||z>=w)continue;
+      let diff=0;
+      for(let c=0;c<3;c++)diff=Math.max(diff,Math.abs(d[4*start+c]-d[4*end+c]));
+      if(diff>limit)continue;
+      for(let j=p;j<end;j+=shift){
+        const a=(j-start)/(end-start);
+        for(let k=0;k<4;k++)d[4*j+k]=d[4*start+k]*(1-a)+d[4*end+k]*a;
+        done++
+      }
+    }
+    return done
+  }
+
   function repair(ctx,mask,rect,mode,threshold,spread,method='auto',seal=5){
     let {x,y,w,h}=rect;
     if(w<=0||h<=0)return 0;
@@ -331,34 +429,21 @@ function makeCleaner(){
       around(i,j=>{if(!todo[j])edge=true});
       if(edge){dist[i]=1;q[tail++]=i}
     }
-    // March from the boundary toward the interior. Estimate colours with
-    // a weighted disk of known neighbours, then relax the inner seams.
-    const buf=new Float32Array(d);
+    // Order the replacement from the mask edge toward its centre.
     while(head<tail){
-      const p=q[head++],z=dist[p],cx=p%w,cy=Math.floor(p/w);
-      let a=0,b=0,c=0,e=0,sum=0;
-      for(let j=Math.max(0,cy-3);j<=Math.min(h-1,cy+3);j++)
-      for(let i=Math.max(0,cx-3);i<=Math.min(w-1,cx+3);i++){
-        const t=j*w+i;
-        if(dist[t]>=z)continue;
-        let wt=(z-dist[t]+1)/((i-cx)**2+(j-cy)**2),u=t*4;
-        a+=buf[u]*wt;b+=buf[u+1]*wt;c+=buf[u+2]*wt;e+=buf[u+3]*wt;sum+=wt
-      }
-      let k=p*4;
-      if(sum){buf[k]=a/sum;buf[k+1]=b/sum;buf[k+2]=c/sum;buf[k+3]=e/sum}
+      const p=q[head++],z=dist[p];
       around(p,i=>{if(dist[i]===65535){dist[i]=z+1;q[tail++]=i}})
     }
-    for(let iter=0;iter<8;iter++)for(let j=0;j<tail;j++){
-      const p=q[iter%2?tail-1-j:j];
-      if(p<w||p>=n-w||p%w===0||p%w===w-1)continue;
-      for(let s=p*4;s<p*4+3;s++)buf[s]=.25*(buf[s-4]+buf[s+4]+buf[s-4*w]+buf[s+4*w])
-    }
+    const buf=new Float32Array(d);
+    harmonic(buf,todo,w,h,q,tail);
     for(let t=0;t<tail;t++)for(let i=q[t]*4;i<q[t]*4+4;i++)d[i]=buf[i];
-    if(method!=='smooth')textureFill(d,w,h,todo,light,q,tail,buf,method);
+    const detail=method==='auto'&&hasDetail(todo,light,w,h,q,tail);
+    if(method==='texture'||detail)textureFill(d,w,h,todo,light,q,tail,buf,method);
+    if(method==='line'||method==='auto')bridge(d,w,h,todo,light,q,tail,method==='line');
     ctx.putImageData(im,x,y);
     return count
   }
-  return {bubble,repair}
+  return {bubble,repair,expand:extrema}
 }
 const Cleaner=makeCleaner();
 if(typeof module!=='undefined')module.exports=Cleaner;

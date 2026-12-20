@@ -25,7 +25,7 @@ function evaluate([left,top,w,h,cx,cy],test,method){
   }
   return [err/(n*3),10*Math.log10(255**2*n*3/sq)]
 }
-for(const method of ['smooth','auto','texture']){
+for(const method of ['gradient','auto','texture']){
   const scores=crops.flatMap(crop=>Object.values(masks).map(m=>evaluate(crop,m,method)));
   const mean=k=>scores.reduce((n,v)=>n+v[k],0)/scores.length;
   console.log(method,'·',scores.length,'trials · mean MAE',mean(0).toFixed(2),'· mean PSNR',mean(1).toFixed(2),'dB')

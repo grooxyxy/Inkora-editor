@@ -15,7 +15,7 @@ const defaults={...extraStyles,font:'Inkora Comic',size:38,leading:114,tracking:
 const fresh=()=>({version:1,title:'Senja Terakhir',pages:[],at:0,fonts:[],script:'',line:0,example:true});
 let doc=fresh(),page=null,sel=null,tool='select',tab='props',view={x:0,y:0,z:.5,fit:'fit'},previousView;
 let busy=false,gesture=null,holdingSpace=false,mouse=null,multi=[],placing=false,preview=false,clonePoint=null,sourcePick=false;
-let config={method:'auto',combine:false,seal:6,tol:32,brush:28,paint:'#ffffff',brushMode:'paint',repairMode:'all',threshold:42,spread:2,shape:'brush',autoClean:true,autoFit:true};
+let config={pick:'tap',read:'ltr',areaKind:'dialog',autoStyles:true,method:'auto',combine:false,seal:6,tol:32,brush:28,paint:'#ffffff',brushMode:'paint',repairMode:'all',threshold:42,spread:2,shape:'brush',autoClean:true,autoFit:true};
 const historyCache=new WeakMap();
 let undos=[],redos=[],coalesce='',lastTime=0,template={...defaults},db,saveTimer,toastTimer,pristine=true,dirty=false;
 const active=()=>page?.layers.find(l=>l.id===sel);
@@ -121,7 +121,7 @@ function position(){
     let h=layout(l).h;const pad=6;
     Object.assign(el.style,{width:l.w*z+pad*2+'px',height:h*z+pad*2+'px',left:(l.x-l.w/2)*z-pad+'px',top:(l.y-h/2)*z-pad+'px',transform:'rotate('+l.angle+'deg)'})
   }
-  $('markers').innerHTML=tool==='multi'?multi.map((v,i)=>'<div style="left:'+(v.x-v.w/2)*z+'px;top:'+(v.y-v.h/2)*z+'px;width:'+v.w*z+'px;height:'+v.h*z+'px"><span>'+(i+1)+'</span></div>').join(''):
+  $('markers').innerHTML=tool==='multi'?markBoxes(z):
     tool==='brush'&&config.brushMode==='clone'&&clonePoint?'<div class="target" style="left:'+clonePoint.x*z+'px;top:'+clonePoint.y*z+'px">+</div>':'';
 }
 function fit(mode='fit'){
@@ -168,22 +168,25 @@ function fitText(l,b){
     if(h<=b.h*.65&&l.text.split(/\s+/).every(s=>pen.measureText(s).width<=l.w)&&lines.every(s=>pen.measureText(s).width<=l.w))break
   }
 }
-function region(x,y){return Cleaner.bubble(ctx,x,y,config.tol)}
-function locate(b){return {x:b.x,y:b.y,w:b.w,h:b.h}}
+function region(x,y){return Balloons.find(ctx,x,y,config.tol)||Cleaner.bubble(ctx,x,y,config.tol)}
+function locate(b){return {x:b.x,y:b.y,w:b.w,h:b.h,kind:Object.hasOwn(kinds,b.kind)?b.kind:'dialog',manual:!!b.manual,shape:b.shape==='rect'?'rect':'oval'}}
 function useBubble(b,text,clean=true){
   if(clean){
     b.apply();page.layers=page.layers.filter(l=>!b.contains(l.x,l.y));
     if(!active())sel=null
   }
   if(text!==null){
-    const l=newLayer(text,b.x,b.y,{bubble:locate(b)});
+    const bubble=locate(b),style=config.autoStyles?defaultStyle(bubble.kind):null;
+    const l=newLayer(text,b.x,b.y,{...(style||{}),bubble,kind:bubble.kind});
+    if(bubble.kind==='system'&&!style&&config.autoStyles)Object.assign(l,{color:'#ffffff',stroke:true,strokeSize:Math.max(2,Math.round(l.size*.1)),strokeColor:'#121429',gradient:false,strokeGradient:false});
+    l.preferredSize=l.size;
     if(config.autoFit)fitText(l,b);else l.w=b.w*.75;
     const lum=b.color[0]*.3+b.color[1]*.59+b.color[2]*.11;
-    if(lum<88&&l.color===defaults.color)l.color='#ffffff';
+    if(!style&&lum<88&&l.color===defaults.color)l.color='#ffffff';
     page.layers.push(l);sel=l.id
   }
 }
-function changedRaster(){page.src=base.toDataURL('image/png');page.thumb=thumbnail(base)}
+function changedRaster(){Balloons.reset();page.src=base.toDataURL('image/png');page.thumb=thumbnail(base)}
 function snapshot(){
   return {src:page.src,thumb:page.thumb,layers:clone(page.layers),sel,line:doc.line}
 }
@@ -204,7 +207,7 @@ async function historyMove(back){
   try{
     let s=src.at(-1),img=s.src!==page.src?await loadImage(s.src):null;
     dest.push(snapshot());src.pop();coalesce='';
-    if(img){ctx.clearRect(0,0,page.w,page.h);ctx.drawImage(img,0,0)}
+    if(img){Balloons.reset();ctx.clearRect(0,0,page.w,page.h);ctx.drawImage(img,0,0)}
     page.src=s.src;page.thumb=s.thumb;page.layers=s.layers;sel=s.sel;doc.line=s.line;
     multi=[];placing=false;mc.clearRect(0,0,page.w,page.h);tool='select';
     historyButtons();sync();saveSoon()
@@ -275,7 +278,7 @@ async function showPage(index,save=true){
   try{
     let next=doc.pages[index],img=await loadImage(next.src);
     if(page)historyCache.set(page,{undos,redos});
-    doc.at=index;page=next;
+    doc.at=index;page=next;Balloons.reset();
     for(let c of [base,mask,ink]){c.width=page.w;c.height=page.h}
     ctx.drawImage(img,0,0);
     lastRepair=null;repairPending=null;
@@ -395,16 +398,16 @@ function textPanel(l){
     '<div class="fontFamily"><span>Aa</span><select aria-label="Font" data-field="font">'+opts+'</select></div>'+
     '<div class="grid three">'+numeric('size',l,'Ukuran font',4,1500,'Type','px')+numeric('leading',l,'Tinggi baris',50,350,'UnfoldVertical','%')+numeric('tracking',l,'Jarak huruf',-30,150,'UnfoldHorizontal','px',.5)+'</div>'+
     '<div class="grid"><div class="group">'+styles+'</div><div class="group">'+choice('align','left','TextAlignStart','Rata kiri',l)+choice('align','center','TextAlignCenter','Rata tengah',l)+choice('align','right','TextAlignEnd','Rata kanan',l)+'</div></div>')+
-  paintStyles(l)+
+  stylesPanel(l)+paintStyles(l)+
   block(heading('Posisi')+'<button class="accent full" id="center">'+ic('Scan')+'Tengahkan ke balon</button>'+
     '<div class="grid"><label><span class="sub">Lebar teks</span>'+numeric('w',l,'Lebar teks',10,page.w*2,'MoveHorizontal','px')+'</label><label><span class="sub">Rotasi</span>'+numeric('angle',l,'Rotasi',-360,360,'RotateCw','°')+'</label></div>');
-  fields(l,true);bindPerspective(l);
+  fields(l,true);bindPerspective(l);bindStyles(l);
   $('duplicate').onclick=duplicate;$('delete').onclick=deleteLayer;
   $('importFont').onclick=()=>$('fonts').click();
   $('center').onclick=()=>{
-    let b=region(l.x,l.y);
+    let b=l.bubble?.manual?l.bubble:region(l.x,l.y);
     if(!b){toast('Geser teks ke bagian dalam balon yang tertutup, lalu coba lagi.');return}
-    remember();l.x=b.x;l.y=b.y;l.bubble=locate(b);if(config.autoFit)fitText(l,b);
+    remember();l.x=b.x;l.y=b.y;l.bubble=locate(b);l.kind=l.bubble.kind;if(config.autoFit)fitText(l,b);
     sync();saveSoon();toast('Teks sudah di tengah balon.')
   }
 }
@@ -419,15 +422,12 @@ function panel(){
     let content='',common=range('brush',config,'Ukuran kuas',2,220,' px');
     switch(tool){
       case 'bubble':
-        content=block(heading('Pembersih balon')+'<p>Klik warna dasar atau tulisan dalam balon tertutup. Tulisan yang dikelilingi warna itu akan dihapus.</p>'+range('tol',config,'Toleransi warna',4,98)+'<p class="sub">Turunkan toleransi jika batas balon ikut terpilih. Gunakan Pulihkan untuk latar bertekstur.</p>');break;
+        content=block(heading('Pembersih balon')+'<p>Ketuk sebuah balon, kotak narasi, atau panel sistem biru. Pada balon yang menyatu, ketuk tiap bagian secara terpisah.</p>'+range('tol',config,'Toleransi warna',4,98)+'<p class="sub">Turunkan toleransi jika batas balon ikut terpilih. Gunakan Pulihkan untuk latar bertekstur.</p>');break;
       case 'repair':content=repairPanel();break;
       case 'brush':
         content=block(heading('Kuas')+'<div class="group">'+choice('brushMode','paint','','Cat',config)+choice('brushMode','clone','','Kloning',config)+'</div>'+common+
            (config.brushMode==='paint'?colorField('paint',config,'Warna kuas')+'<button class="outlined full" id="sample">'+ic('Pipette')+'Ambil warna</button>':'<p>Pilih sumber, lalu sapukan kuas ke tujuan untuk menyalin tekstur. Alt + klik juga bisa memilih sumber.</p><button class="outlined full" id="sample">'+ic('Crosshair')+'Tentukan sumber</button>'));break;
-      case 'multi':
-        content=block(heading('Multi balon')+'<p>Klik balon sesuai urutan baca. Klik lagi untuk membatalkan pilihan. Bersihkan sekaligus atau isi dari baris naskah aktif.</p>'+
-          '<div class="row note"><b>'+multi.length+' terpilih</b><span>'+Math.max(0,scriptLines().length-doc.line)+' baris tersisa</span></div><button class="outlined full" id="goScript">'+ic('ScrollText')+'Buka naskah</button>'+
-          toggle('autoClean',config,'Bersihkan saat diisi')+toggle('autoFit',config,'Sesuaikan ukuran teks')+range('tol',config,'Toleransi warna',4,98));break;
+      case 'multi':content=renderMulti();break;
       case 'zoom':
         content=block(heading('Zoom')+'<p>Klik untuk memperbesar. Gunakan Alt + klik untuk memperkecil.</p><button class="outlined full" id="widthFit">Paskan lebar halaman</button><button class="outlined full" id="pageFit">Paskan seluruh halaman</button>');break;
       case 'hand':
@@ -440,7 +440,7 @@ function panel(){
     }
     el.innerHTML=content;
     if(tool==='repair')el.querySelector('select').value=config.repairMode;
-    fields(config);
+    fields(config);if(tool==='multi')bindMulti();
     if($('goScript'))$('goScript').onclick=()=>{tab='script';sync()};
     if($('addText'))$('addText').onclick=()=>addText({x:clamp((stage.clientWidth/2-view.x)/view.z,0,page.w),y:clamp((stage.clientHeight/2-view.y)/view.z,0,page.h)},false);
     if($('widthFit'))$('widthFit').onclick=()=>fit('width');
@@ -514,13 +514,19 @@ function startPlacing(){
 }
 async function processMulti(withText){
   if(!multi.length||busy)return;
+  if(!withText||config.autoClean){
+    if(multi.some(m=>m.manual&&m.w===page.w&&m.h===page.h))return toast('Sisakan latar di luar kotak untuk memulihkan warna.');
+  }
   const rows=scriptLines();
   if(withText&&rows.length-doc.line<multi.length){
     tab='script';document.body.classList.add('drawer');sync();toast('Jumlah baris tersisa kurang. Tambah dialog atau pilih Dari awal.');return
   }
   remember();let n=0;
+  // Apply removals only to layers present before this batch. Overlapping
+  // manual regions must not delete a new caption placed moments earlier.
+  const inserted=[];
   for(let m of multi){
-    let b=region(m.seedX,m.seedY);
+    let b=m.manual?manualRegion(m):m.prepared||region(m.seedX,m.seedY);
     if(!b||Math.hypot(b.x-m.x,b.y-m.y)>Math.min(m.w,m.h)*.25){
       const original=undos.pop();
       if(original){
@@ -529,8 +535,9 @@ async function processMulti(withText){
       }
       historyButtons();sync();toast('Batas balon berubah. Periksa toleransi warna dan pilih kembali balonnya.');return
     }
-    useBubble(b,withText?rows[doc.line++]:null,!withText||config.autoClean);n++
+    useBubble({...b,kind:m.kind},withText?rows[doc.line++]:null,!withText||config.autoClean);if(withText)inserted.push(page.layers.pop());n++
   }
+  if(inserted.length){page.layers.push(...inserted);sel=inserted.at(-1).id}
   if(!withText||config.autoClean)changedRaster();
   multi=[];tool='select';tab=withText?'script':'props';sync();saveSoon();toast(n+' balon '+(withText?'diisi.':'dibersihkan.'))
 }
@@ -596,6 +603,7 @@ function drawGesture(p,g){
 function finishGesture(cancel=false){
   let g=gesture;gesture=null;
   if(!g||!page)return;
+  if(g.mode==='area'){if(cancel)position();else finishBox(g);return}
   if(g.mode==='repair'){
     if(cancel){resetMask();showActions()}else addStroke(g)
   }else if(g.mode==='drop'){
@@ -625,6 +633,9 @@ stage.onpointerdown=e=>{
     gesture={mode:'pan',last:p,before:stage.style.cursor};stage.style.cursor='grabbing';return
   }
   if(tool==='zoom'){zoomTo(view.z*(e.altKey?.8:1.25),p.u,p.v);return}
+  if(tool==='multi'&&!placing&&config.pick!=='tap'){
+    gesture={mode:'area',start:p,last:p};return
+  }
   if(e.pointerType==='touch'&&(placing||['bubble','multi','text'].includes(tool))){
     gesture={mode:'tap',start:p,last:p,event:e};return
   }
@@ -640,10 +651,10 @@ function toolDown(e,p){
   if(placing){place(p);return}
   if(tool==='bubble'||tool==='multi'){
     const b=region(p.x,p.y);
-    if(!b){toast('Balon tertutup tidak ditemukan. Coba klik area polos atau gunakan Pulihkan.');return}
+    if(!b){toast('Batas balon belum terbaca. Coba Multi → Area, lalu seret di sekitar teks.');return}
     if(tool==='multi'){
       let i=multi.findIndex(v=>Math.hypot(v.x-b.x,v.y-b.y)<Math.min(b.h,b.w)*.25);
-      if(i<0)multi.push({...locate(b),seedX:p.x,seedY:p.y});else multi.splice(i,1);
+      if(i<0)multi.push(queued(b,p.x,p.y));else multi.splice(i,1);
       sync()
     }else{
       remember();useBubble(b,null,true);changedRaster();sync();saveSoon();toast('Balon dibersihkan.',1400)
@@ -694,6 +705,7 @@ stage.onpointermove=e=>{
     Object.assign(ring.style,{display:'block',left:p.u+'px',top:p.v+'px',width:size+'px',height:size+'px'})
   }else ring.style.display='none';
   const g=gesture;if(!g)return;
+  if(g.mode==='area'){g.last=p;position();return}
   if(g.mode==='tap'){
     if(Math.hypot(p.u-g.start.u,p.v-g.start.v)>8){
       pan(p.u-g.start.u,p.v-g.start.v);
@@ -726,6 +738,7 @@ stage.onpointermove=e=>{
   }
 };
 stage.onpointerup=stage.onpointercancel=e=>{
+  if(gesture?.mode==='area')gesture.last=point(e);
   pointers.delete(e.pointerId);
   if(gesture?.mode==='pinch'&&pointers.size){gesture={mode:'pan',last:[...pointers.values()][0],before:'default'};return}
   if(gesture?.mode==='tap'&&e.type==='pointerup'){
@@ -770,6 +783,7 @@ document.addEventListener('keydown',e=>{
     if(k==='o')$('open').click();else if(k==='d')duplicate();else if(k==='e')exportImage('png');else historyMove(k==='z'&&!e.shiftKey);
     return
   }
+  if(tool==='multi'&&multi.length&&['delete','backspace'].includes(k)){e.preventDefault();multi.pop();sync();return}
   if(mod)return;
   if(k==='p'){togglePreview();return}
   if(k==='0')fit();
@@ -869,9 +883,13 @@ function rename(){
 }
 $('project').onclick=()=>pop($('project'),menu([
   ['rename','Pencil','Ubah nama'],['save','FolderDown','Simpan proyek (.inkora)'],['open','FolderOpen','Buka proyek'],['fresh','FilePlus2','Proyek baru'],null,
-  ['demo','FileImage','Tambah contoh mentah'],['prev','Eye','Pratinjau'],['guide','CircleHelp','Panduan']
+  ['sampleMulti','MessagesSquare','Latihan Multi V3'],['demo','FileImage','Tambah contoh mentah'],['prev','Eye','Pratinjau'],['guide','CircleHelp','Panduan']
 ]),{rename,save:downloadProject,open:()=>$('projectFile').click(),
   fresh:()=>ask('Mulai proyek baru?','Cadangan lokal akan diganti setelah kamu memilih gambar. Unduh proyek sekarang jika ingin membukanya lagi.',()=>{addOnly='fresh';$('images').click()}),
+  sampleMulti:async()=>{
+    doc.pages.push(demoMulti());await showPage(doc.pages.length-1);
+    config.pick='scan';setTool('multi');toast('Seret kotak untuk memindai enam balon latihan.')
+  },
   demo:async()=>{doc.pages.push(await demo(true));await showPage(doc.pages.length-1);setTool('bubble');toast('Klik balon contoh untuk menghapus tulisan.')},
   prev:togglePreview,guide:help});
 async function fontLoad(f){
@@ -929,6 +947,7 @@ function cleanProject(raw){
       if(![...presets,...o.fonts.map(f=>f.family)].includes(l.font)||![l.color,l.strokeColor,l.shadowColor,layer.endColor,layer.strokeEnd].every(v=>/^#[a-f0-9]{6}$/i.test(v))||![layer.x,layer.y,layer.w].every(Number.isFinite))throw Error();
       layer.size=clamp(layer.size,4,1500);
       if(l.bubble&&[l.bubble.w,l.bubble.h,l.bubble.x,l.bubble.y].every(Number.isFinite))layer.bubble=locate(l.bubble);
+      if(Object.hasOwn(kinds,l.kind))layer.kind=l.kind;
       if(Number.isFinite(l.preferredSize))layer.preferredSize=clamp(l.preferredSize,4,1500);
       return layer
     })}
@@ -958,6 +977,8 @@ function help(){
     ['Menata teks','Klik Teks lalu pilih balon. Klik dua kali pada dialog untuk mengetik. Seret kotak, sudut, atau pegangan bawah untuk menggeser, mengubah ukuran, atau memutar.'],
     ['Perspektif dan gradasi','Aktifkan Perspektif pada layer teks, lalu tarik empat titik sudut. Gradasi teks dan Gradasi garis luar punya dua warna dan sudut yang terpisah.'],
     ['Pipet warna','Tekan ikon pipet di samping warna. Geser di atas kanvas lalu lepaskan pada warna tujuan. Tombol I juga bisa mengambil warna teks atau kuas.'],
+    ['Multi dengan seleksi','Ketuk tiap balon, seret kotak Area untuk menentukan satu dialog sendiri, atau gunakan Pindai untuk mencari beberapa balon sekaligus. Ubah jenis dan urutan di Properti. Area mengganti seluruh isi kotak saat pembersihan aktif.'],
+    ['Gaya balon','Pilih layer teks lalu buka Properti → Gaya balon. Pilih jenis dan simpan gaya. Gaya utama tiap jenis dipakai saat mengisi balon berikutnya. Ekspor dan impor gaya untuk pindah perangkat.'],
     ['Naskah dan Multi','Tempel terjemahan atau impor TXT, TSV, atau SRT. Pasang secara berurutan, atau tandai beberapa balon lalu pilih Isi naskah. Klik baris tertentu untuk mulai di sana.'],
     ['Simpan dan ekspor','Satu proyek terakhir disimpan di browser ini. Unduh berkas .inkora untuk cadangan termasuk font impor. Ekspor menghasilkan satu halaman aktif pada resolusi asli.']
   ].map(([t,p])=>'<div class="col"><b>'+t+'</b><p>'+p+'</p></div>').join('')+'<button class="outlined full" id="seeKeys">'+ic('Keyboard')+'Pintasan keyboard</button>');

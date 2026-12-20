@@ -2,13 +2,13 @@
 let repairPending=null,lastRepair=null;
 function repairPanel(){
   return block(heading('Smart Repair')+
-    '<div class="group">'+choice('method','auto','','Otomatis',config)+choice('method','texture','','Pola',config)+choice('method','smooth','','Halus',config)+'</div>'+
-    '<p class="sub">'+({auto:'Cocokkan pola sekitar dan baurkan sambungan. Gunakan sapuan kecil pada detail rumit.',texture:'Pertahankan titik, garis dan tekstur. Tutupi semua huruf dan tepinya sebelum diproses.',smooth:'Campurkan warna sekitar untuk langit, kabut, atau latar polos.'})[config.method]+'</p>'+
+    '<div class="group">'+choice('method','auto','','Otomatis',config)+choice('method','texture','','Pola',config)+choice('method','line','','Garis',config)+choice('method','gradient','','Gradasi',config)+'</div>'+
+    '<p class="sub">'+({auto:'Analisis detail tepi untuk memilih pemulihan gradasi atau pencocokan tekstur.',texture:'Pertahankan titik, garis dan tekstur. Tutupi semua huruf dan tepinya sebelum diproses.',line:'Sambungkan garis lurus atau pola berulang dari kedua sisi area. Tandai seluruh huruf dan sisakan garis yang jelas di kedua sisi.',gradient:'Sambungkan warna dari tepi seleksi dalam beberapa skala. Cocok untuk panel sistem, langit, dan kabut.'})[config.method]+'</p>'+
     '<div class="group">'+choice('shape','brush','','Kuas',config)+choice('shape','rect','','Kotak',config)+'</div>'+
     (config.shape==='brush'?range('brush',config,'Ukuran kuas',2,220,' px')+toggle('combine',config,'Gabungkan sapuan'):'')+
     '<label class="col"><span class="sub">Area yang dihapus</span><select data-field="repairMode"><option value="all">Seluruh sapuan</option><option value="outline">Huruf bertepi putih</option><option value="outlineBlack">Huruf bertepi hitam</option><option value="dark">Teks gelap</option><option value="light">Teks terang</option></select></label>'+
     (config.repairMode.startsWith('outline')?'<p class="sub">Tandai seluruh huruf. Naikkan penutup celah untuk garis tepi yang putus.</p>'+range('threshold',config,'Toleransi tepi',5,125)+range('seal',config,'Penutup celah',0,22,' px'):config.repairMode!=='all'?range('threshold',config,'Kontras minimum',8,160):'')+
-    range('spread',config,'Perluas seleksi',0,8,' px')+
+    range('spread',config,'Perluas seleksi',0,24,' px')+
     '<p class="sub">Hasil diterapkan ke latar. Tekan urungkan untuk membatalkan.</p>')
 }
 function resetMask(){

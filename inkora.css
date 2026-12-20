@@ -242,3 +242,23 @@ dialog.picker{padding:18px;width:342px;max-height:96dvh}
 #action{z-index:5}
 .brand .release{font:700 12px/20px "DM Sans",sans-serif;letter-spacing:0;background:#e1ebff;color:#2454de;padding:0 6px;border-radius:6px;white-space:nowrap}
 @media(max-width:500px){.brand{position:relative}.brand .release{position:absolute;right:-6px;bottom:-5px;font-size:10px;line-height:15px;padding:0 3px;border:1px solid white}}
+/* V3 · Multi and reusable type styles */
+#markers .square{border-radius:4px}
+#markers .dragBox{border-style:solid;border-color:#1977ff;background:#347bff23}
+.countPill,.multiItem b{font-size:.8rem;font-weight:700;background:var(--tint);color:#2551cb;padding:4px 9px;border-radius:7px}
+.multiItem{display:grid;gap:5px;min-width:0}
+.multiItem .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.multiItem select{font-size:.86rem;flex:1;height:35px}
+.multiItem .iconbtn{font-size:1.13rem;border:1px solid var(--border);min-height:34px;width:32px}
+.multiItem .iconbtn:disabled{opacity:.35}
+.typeStyles{margin:0;padding:0}
+.typeStyles summary{cursor:pointer;font-weight:700;font-size:.94rem;list-style:none;display:flex;gap:9px;align-items:center;outline-offset:3px}
+.typeStyles summary span{flex:1}
+.typeStyles summary small{font-size:.79rem;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:49%;color:var(--blue)}
+.typeStyles[open] summary{margin-bottom:15px}
+.typeStyles[open] summary svg:last-child{transform:rotate(180deg)}
+.typeStyles .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.styleSample{border-radius:8px;min-height:48px;display:flex;justify-content:center;align-items:center;border:1px solid var(--border);background:var(--shade);font-size:1.22rem}
+.styleSample canvas{max-width:100%;display:block}
+.typeStyles button{min-width:0}
+@media(max-width:480px){#action{max-width:calc(100% - 10px);width:max-content}#action button{padding:0 7px}#action{gap:4px}}
