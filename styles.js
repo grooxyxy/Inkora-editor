@@ -11,6 +11,7 @@ function readBook(raw){
       if(typeof entry.name!=='string'||!entry.name.trim()||!data)throw Error();
       for(const [key,value] of Object.entries(defaults)){
         if(['visible','angle'].includes(key))continue;
+        if(Object.hasOwn(typeDefaults,key)){style[key]=typeSettings(data)[key];continue}
         if(typeof data[key]!==typeof value)throw Error();
         if(typeof value==='number'&&(!Number.isFinite(data[key])||Math.abs(data[key])>1500))throw Error();
         if(typeof value==='string'&&value.startsWith('#')&&!/^#[0-9a-f]{6}$/i.test(data[key]))throw Error();
@@ -75,7 +76,7 @@ function bindStyles(l){
     $('styleChoice').onchange=e=>{stylePick=+e.target.value;panel()};
     $('styleLoad').onclick=()=>{
       if(!styleAvailable(s))return toast('Impor font '+s.font+' terlebih dahulu.');
-      remember();Object.assign(l,s);l.preferredSize=s.size;assign();toast('Gaya diterapkan ke layer ini.')
+      remember();Object.assign(l,s);delete l.rows;l.preferredSize=s.size;l.fixed=true;if(l.flow!=='auto'||l.rowCount){l.fixed=false;reflow(l)}assign();toast('Gaya diterapkan ke layer ini.')
     };
     $('styleDelete').onclick=()=>ask('Hapus gaya?',entry.name+' akan dihapus dari daftar '+kinds[k]+'.',()=>{
       list.splice(stylePick,1);stylePick=0;persistBook('Gaya dihapus.');panel()
@@ -87,7 +88,7 @@ function bindStyles(l){
     const name=$('styleName'),hint=$('saveHint');
     (name.oninput=()=>{
       const exists=list.some(i=>i.name===name.value.trim());
-      hint.textContent=exists?'Gaya dengan nama ini akan diperbarui.':'Font, warna, gradasi, garis luar, dan bayangan ikut tersimpan.';
+      hint.textContent=exists?'Gaya dengan nama ini akan diperbarui.':'Font, warna, gradasi, garis luar, bayangan, dan Warp ikut tersimpan.';
       $('saveType').disabled=!name.value.trim()||(!exists&&list.length>=60);
       if(!exists&&list.length>=60)hint.textContent='Batas 60 gaya per jenis tercapai.'
     })();

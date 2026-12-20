@@ -26,9 +26,17 @@ function bindMulti(){
   $$('[data-kind]').forEach(el=>el.onchange=()=>{multi[+el.dataset.kind].kind=el.value;position()})
 }
 function markBoxes(z){
-  return multi.concat(gesture?.mode==='area'?[dragBox(gesture)]:[]).map((v,i)=>
-    '<div class="'+(v.shape==='rect'?'square ':'')+(i===multi.length?'dragBox':'')+'" style="left:'+(v.x-v.w/2)*z+'px;top:'+(v.y-v.h/2)*z+'px;width:'+v.w*z+'px;height:'+v.h*z+'px">'+
-    (i===multi.length?'':'<span>'+(i+1)+'</span>')+'</div>').join('')
+  return multi.concat(gesture?.mode==='area'?[dragBox(gesture)]:[]).map((v,i)=>{
+    const points=v.prepared?.outline;
+    if(points?.length>2){
+      const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+      const x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
+      const path=points.map(([a,b])=>(a-x)+','+(b-y)).join(' ');
+      return '<svg class="bubbleTrace" style="left:'+x*z+'px;top:'+y*z+'px;width:'+w*z+'px;height:'+h*z+'px" viewBox="0 0 '+w+' '+h+'"><polygon vector-effect="non-scaling-stroke" points="'+path+'"/></svg><span class="bubbleNumber" style="left:'+v.x*z+'px;top:'+v.y*z+'px">'+(i+1)+'</span>'
+    }
+    return '<div class="'+(v.shape==='rect'?'square ':'')+(i===multi.length?'dragBox':'')+'" style="left:'+(v.x-v.w/2)*z+'px;top:'+(v.y-v.h/2)*z+'px;width:'+v.w*z+'px;height:'+v.h*z+'px">'+
+      (i===multi.length?'':'<span>'+(i+1)+'</span>')+'</div>'
+  }).join('')
 }
 function dragBox(g){
   let l=clamp(Math.floor(Math.min(g.start.x,g.last.x)),0,page.w),r=clamp(Math.ceil(Math.max(g.start.x,g.last.x)),0,page.w),
@@ -116,5 +124,5 @@ function demoMulti(){
   p.fillStyle=blue;p.strokeStyle='#47e6f5';p.lineWidth=6;p.fillRect(510,942,430,276);p.strokeRect(510,942,430,276);
   p.strokeStyle=outline;p.fillStyle='white';p.lineWidth=8;p.font='bold 38px "DM Sans"';
   p.strokeText('WISH SENT',725,1080);p.fillText('WISH SENT',725,1080);
-  return {name:'Latihan Multi V3',w:c.width,h:c.height,src:c.toDataURL(),thumb:thumbnail(c),layers:[]}
+  return {name:'Latihan Multi V5',w:c.width,h:c.height,src:c.toDataURL(),thumb:thumbnail(c),layers:[]}
 }

@@ -4,6 +4,53 @@
 const Balloons=(()=>{
   let cache;
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+  // Midpoints of several chords are less sensitive to long tails and flares
+  // than either the bounding box or the centroid of all the white pixels.
+  function refine(box,contains,step,rect){
+    function center(axis){
+      const a=axis?'y':'x',b=axis?'x':'y',extent=axis?box.h:box.w,across=axis?box.w:box.h;
+      const mids=[];
+      for(let j=-12;j<=12;j++){
+        const t=box[b]+across*j/40;
+        const ok=u=>axis?contains(t,u):contains(u,t);
+        if(!ok(box[a]))continue;
+        let l=box[a],r=l;
+        while(l>box[a]-extent*.65&&ok(l-step))l-=step;
+        while(r<box[a]+extent*.65&&ok(r+step))r+=step;
+        if(r-l>extent*.48)mids.push((l+r)/2)
+      }
+      if(mids.length>=7){
+        mids.sort((a,b)=>a-b);
+        box[a]+=clamp(mids[mids.length>>1]-box[a],-extent*.09,extent*.09)
+      }
+    }
+    if(!rect){center(false);center(true);center(false)}
+    // Store the symmetric room available to each line as a compact width
+    // profile. This is resolution independent and stays valid after cleaning.
+    const profile=[];
+    for(let j=-20;j<=20;j++){
+      const y=box.y+box.h*j/40;
+      let d=0;
+      while(d<box.w*.5&&contains(box.x-d,y)&&contains(box.x+d,y))d+=step;
+      profile.push(Math.min(100,Math.max(0,Math.round((2*d-step)*100/box.w))))
+    }
+    if(profile[20]>=40)box.profile=profile
+  }
+  // Intersect a contour with one half-plane for joined balloons. Keep the
+  // actual edge, including tails, independent of the text fitting rectangle.
+  function boundary(points,group,ox,oy,step){
+    let path=points;
+    if(group.tips){
+      path=[];
+      for(let i=0;i<points.length;i++){
+        let p=points[i],q=points[(i+1)%points.length],ok=group.test(...p);
+        if(ok)path.push(p);
+        if(ok!==group.test(...q))path.push([(p[0]+q[0])/2,(p[1]+q[1])/2])
+      }
+    }
+    const skip=Math.max(1,Math.ceil(path.length/460));
+    return path.filter((_,i)=>i%skip===0).map(([x,y])=>[ox+x*step,oy+y*step])
+  }
   function analyse(ctx,px,py,tol=32){
     const W=ctx.canvas.width,H=ctx.canvas.height;
     const step=Math.max(1,Math.ceil(W/820)),w=Math.floor(W/step),h=Math.min(Math.floor(H/step),1800);
@@ -56,7 +103,25 @@ const Balloons=(()=>{
           else if(mask[p+right[(dir+3)%4]])dir=(dir+3)%4;
         }while((u!==i%w-x0||v||dir)&&contour.length<tail*4)
         if(contour.length>12*(a+b))continue;
-        const groups=partition(contour,a,b,sys);
+        // A rectangular panel surrounding one large island of artwork is
+        // not a speech bubble. Individual letters are much smaller islands.
+        const queue=new Int32Array(mask.length);
+        function flood(seed,label){
+          let t=0;
+          function add(p){if(mask[p]===0){queue[t++]=p;mask[p]=label}}
+          add(seed);
+          for(let j=0;j<t;j++){
+            let p=queue[j];if(p%stride)add(p-1);if(p%stride<stride-1)add(p+1);add(p-stride);add(p+stride)
+          }
+          return t
+        }
+        flood(0,2);
+        if(!sys){
+          let largest=0;
+          for(let j=0;j<mask.length;j++)if(!mask[j])largest=Math.max(largest,flood(j,3));
+          if(largest>a*b*.21)continue
+        }
+        const groups=partition(contour,a,b,sys,mask,stride);
         // A straight cut through the two concave points can clip an
         // italic glyph. Look for a whitespace gutter between text columns.
         if(groups.length===2&&!groups[0].rect){
@@ -136,21 +201,14 @@ const Balloons=(()=>{
           let kind=sys?'system':rect?'narration':groups.length>1?'joined':radiating?'thought':'dialog';
           const ox=x0*step,ot=oy+y0*step;
           const box={kind,shape:sys||rect?'rect':'oval',x:ox+(xL+xR+1)*step/2,y:ot+(yT+yB+1)*step/2,w:(xR-xL+1)*step,h:(yB-yT+1)*step,color:sys?[36,157,198]:[255,255,255]};
-          // Fill only enclosed holes by flooding the exterior once per shape.
-          if(!mask[0]){
-            const queue=new Int32Array(mask.length);let t=0;
-            function add(p){if(mask[p]===0){queue[t++]=p;mask[p]=2}}
-            add(0);
-            for(let j=0;j<t;j++){
-              let p=queue[j];if(p%stride)add(p-1);if(p%stride<stride-1)add(p+1);add(p-stride);add(p+stride)
-            }
-          }
           const contains=(x,y)=>{
             const i=Math.floor((x-ox)/step),j=Math.floor((y-ot)/step);
             return i>=0&&j>=0&&i<a&&j<b&&mask[(j+1)*stride+i+1]!==2&&g.test(i+.5,j+.5)
           };
           if(all.some(v=>v.contains(box.x,box.y)&&v.w*v.h>box.w*box.h*1.8))continue;
-          const item={...box,auto:true,contains,apply:()=>sys&&!inscribed?0:clean(ctx,box,contains,step)};
+          if(!sys)refine(box,contains,step,rect);
+          const outline=sys?null:boundary(contour,g,ox,ot,step);
+          const item={...box,outline,auto:true,contains,inkMask:emit=>{if(!sys||inscribed)clean(ctx,box,contains,step,box,emit)},apply:()=>sys&&!inscribed?0:clean(ctx,box,contains,step)};
           all.push(item)
         }
       }
@@ -161,7 +219,7 @@ const Balloons=(()=>{
     cache={ctx,oy,height:h*step,W,H,tol,has,all,seal:()=>components(false,true),sealed:false};
     return cache
   }
-  function partition(pts,w,h,sys){
+  function partition(pts,w,h,sys,mask,stride){
     const single=[{test:()=>true}];
     if(sys)return single;
     const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
@@ -181,7 +239,8 @@ const Balloons=(()=>{
       }
       if(depth>Math.min(w,h)*.035)defects.push({depth,tip,A,B})
     }
-    defects.sort((a,b)=>b.depth-a.depth);
+    defects.sort((a,b)=>b.depth-a.depth);defects.length=Math.min(8,defects.length);
+    if(defects[0]?.depth>Math.min(w,h)*.62)return [];
     for(const d of defects)for(const e of defects){
       if(d===e)continue;
       const [a,b]=[d.tip,e.tip].sort((s,t)=>s[0]-t[0]);
@@ -193,6 +252,32 @@ const Balloons=(()=>{
       for(let i=0;i<pts.length;i+=3)n+=cross(a,b,pts[i])<0;
       if(n*3<pts.length*.19||n*3>pts.length*.81)continue;
       const sq=[d,e].every(f=>Math.abs(f.tip[0]-f.A[0])<w*.025&&Math.abs(f.tip[1]-f.B[1])<h*.025||Math.abs(f.tip[0]-f.B[0])<w*.025&&Math.abs(f.tip[1]-f.A[1])<h*.025);
+      let open=0;
+      for(let k=1;k<20;k++){
+        const x=Math.floor(a[0]+(b[0]-a[0])*k/20),y=Math.floor(a[1]+(b[1]-a[1])*k/20);
+        if(mask[(y+1)*stride+x+1]!==2)open++
+      }
+      if(open<17)continue;
+      // Are there two chambers? Measure complete cross sections on each
+      // side of the neck, normal to the direction between its two tips.
+      const nx=(a[1]-b[1])/D,ny=(b[0]-a[0])/D,units=Math.min(w,h);
+      const zero=Math.ceil(Math.hypot(w,h))+1;
+      const bins=new Uint32Array(2*zero+1);
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        if(mask[(y+1)*stride+x+1]===2)continue;
+        const j=zero+Math.round((x+.5-a[0])*nx+(y+.5-a[1])*ny);
+        bins[j]++;
+      }
+      const peaks=[0,0],per=Math.max(2,Math.floor(units*.025));
+      for(let s=-1;s<=1;s+=2){
+        for(let offset=per*2;offset<zero-per;offset+=per){
+          let span=0;
+          for(let k=-per;k<=per;k++)span+=bins[zero+s*offset+k];
+          peaks[(s+1)/2]=Math.max(peaks[(s+1)/2],span/(2*per+1))
+        }
+      }
+      // The two chambers must broaden noticeably beyond the proposed cut.
+      if(Math.min(...peaks)<D*1.14)return single;
       let boxes=[];
       if(sq){
         let t=Math.min(a[1],b[1]),u=Math.max(a[1],b[1]);
@@ -208,7 +293,7 @@ const Balloons=(()=>{
     if(!b&&!cache.sealed){cache.sealed=true;cache.seal();b=cache.has(x,y)}
     return b
   }
-  function clean(ctx,box,contains,step,whole=box){
+  function clean(ctx,box,contains,step,whole=box,emit=null){
     const W=ctx.canvas.width,H=ctx.canvas.height,w0=box.w,h0=box.h;
     const x=Math.max(0,Math.floor(box.x-w0*.56)),y=Math.max(0,Math.floor(box.y-h0*.56));
     const w=Math.min(W-x,Math.ceil(w0*1.12)),h=Math.min(H-y,Math.ceil(h0*1.12));
@@ -219,7 +304,7 @@ const Balloons=(()=>{
         const part={...box};
         if(horizontal){part.x+=len*.25*side;part.w=len*.5}
         else{part.y+=len*.25*side;part.h=len*.5}
-        clean(ctx,part,contains,step,whole)
+        clean(ctx,part,contains,step,whole,emit)
       }
       return
     }
@@ -241,10 +326,12 @@ const Balloons=(()=>{
       // expansion to the text zone, excluding the decorative frame.
       const gap=Math.max(2,Math.round(whole.w*.012));
       const solid=Cleaner.expand(Cleaner.expand(grown,w,h,gap,true),w,h,gap,false);
+      if(emit)return emit(x,y,w,h,solid,interior);
       let alpha=new Uint8Array(n*4);
       for(let p=0;p<n;p++)if(solid[p]&&interior[p])alpha[p*4+3]=255;
       return Cleaner.repair(ctx,{getImageData:()=>({data:alpha})},{x,y,w,h},'all',0,0,'gradient')
     }
+    if(emit)return emit(x,y,w,h,grown,interior);
     const halo=Cleaner.expand(ink,w,h,grow+10,true);
     for(let i=0;i<n;i++)if(interior[i]){
       let k=i*4;
@@ -259,6 +346,10 @@ const Balloons=(()=>{
       const a=analyse(ctx,box.x,Math.min(y+height*.3,(y+bottom)/2),tol);
       for(const b of a.all){
         if(Math.abs(b.x-box.x)>box.w/2||Math.abs(b.y-box.y)>box.h/2||b.w*b.h<ctx.canvas.width**2*.0012)continue;
+        // Reflections and gaps between hair strands can have a radiating
+        // edge. Skip thin slivers during bulk scans, but allow a direct tap.
+        if(b.kind==='thought'&&(!b.profile||b.profile.reduce((sum,n)=>sum+n,0)<45*41||
+          (b.w>3*b.h&&b.h<ctx.canvas.width*.045)))continue;
         if(!found.some(v=>Math.hypot(b.x-v.x,b.y-v.y)<Math.min(b.w,b.h)*.22))found.push(b)
       }
       if(a.oy+a.height>=bottom-1)break

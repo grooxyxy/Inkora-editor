@@ -11,11 +11,11 @@ const ctx=base.getContext('2d',{willReadFrequently:true}),pen=ink.getContext('2d
 const mobile=()=>matchMedia('(max-width:820px)').matches;
 const presets=['Inkora Comic','DM Sans','Bebas Neue','Caveat','Barlow Condensed','Lora','Arial','Georgia','Verdana','Times New Roman','Courier New'];
 const extraStyles={gradient:false,endColor:'#3376ff',direction:90,strokeGradient:false,strokeEnd:'#70c5ff',strokeDirection:90};
-const defaults={...extraStyles,font:'Inkora Comic',size:38,leading:114,tracking:0,bold:false,italic:false,underline:false,align:'center',color:'#161820',opacity:100,stroke:false,strokeColor:'#ffffff',strokeSize:4,shadow:false,shadowColor:'#302137',blur:6,offset:4,angle:0,visible:true};
+const defaults={...typeDefaults,...extraStyles,font:'Inkora Comic',size:38,leading:114,tracking:0,bold:false,italic:false,underline:false,align:'center',color:'#161820',opacity:100,stroke:false,strokeColor:'#ffffff',strokeSize:4,shadow:false,shadowColor:'#302137',blur:6,offset:4,angle:0,visible:true};
 const fresh=()=>({version:1,title:'Senja Terakhir',pages:[],at:0,fonts:[],script:'',line:0,example:true});
 let doc=fresh(),page=null,sel=null,tool='select',tab='props',view={x:0,y:0,z:.5,fit:'fit'},previousView;
 let busy=false,gesture=null,holdingSpace=false,mouse=null,multi=[],placing=false,preview=false,clonePoint=null,sourcePick=false;
-let config={pick:'tap',read:'ltr',areaKind:'dialog',autoStyles:true,method:'auto',combine:false,seal:6,tol:32,brush:28,paint:'#ffffff',brushMode:'paint',repairMode:'all',threshold:42,spread:2,shape:'brush',autoClean:true,autoFit:true};
+let config={scriptFlow:'style',cleanMode:'flat',cleanMethod:'auto',pick:'tap',read:'ltr',areaKind:'dialog',autoStyles:true,method:'auto',combine:false,seal:6,tol:32,brush:28,paint:'#ffffff',brushMode:'paint',repairMode:'all',threshold:42,spread:2,shape:'brush',autoClean:true,autoFit:true};
 const historyCache=new WeakMap();
 let undos=[],redos=[],coalesce='',lastTime=0,template={...defaults},db,saveTimer,toastTimer,pristine=true,dirty=false;
 const active=()=>page?.layers.find(l=>l.id===sel);
@@ -54,6 +54,7 @@ function fontSet(c,l,size){
 }
 function linesFor(c,l,size=l.size){
   fontSet(c,l,size);
+  if(l.rows?.length&&size===l.size)return l.rows;
   let lines=[];
   for(const row of l.text.split('\n')){
     if(!row.trim()){lines.push('');continue}
@@ -73,18 +74,16 @@ function linesFor(c,l,size=l.size){
   return lines
 }
 function layout(l,c=pen){
-  let lines=linesFor(c,l),step=l.size*l.leading/100;
-  let metric=c.measureText('Hgj'),asc=metric.actualBoundingBoxAscent||l.size*.76,desc=metric.actualBoundingBoxDescent||0;
-  return {lines,step,h:(lines.length-1)*step+asc+desc,asc,desc}
+  return opticalLayout(l,c,linesFor(c,l))
 }
 function paintLayer(c,l){
   if(!l.visible||!l.text)return;
   c.save();
-  const {lines,step,h,asc}=layout(l,c);
+  const {lines,step,h,asc,metrics}=layout(l,c);
   c.translate(l.x,l.y);c.rotate(l.angle*Math.PI/180);
   c.globalAlpha=l.opacity/100;c.lineJoin='round';
   if(l.shadow){c.shadowColor=l.shadowColor;c.shadowBlur=l.blur;c.shadowOffsetY=l.offset;c.shadowOffsetX=l.offset*.6}
-  if(l.quad){Warp.draw(c,l,h,paintLayer);c.restore();return}
+  if(l.quad||Warp.factor(l)!==1){Warp.draw(c,l,h,paintLayer);c.restore();return}
   let span=l.align==='center'?Math.max(1,...lines.map(t=>c.measureText(t).width)):l.w;
   c.fillStyle=l.gradient?ramp(c,span,h,l.color,l.endColor,l.direction):l.color;
   if(l.stroke){
@@ -92,8 +91,9 @@ function paintLayer(c,l){
     c.lineWidth=l.strokeSize*2
   }
   let y=asc-h/2;
-  for(const str of lines){
-    let w=c.measureText(str).width,x=l.align==='center'?0:(l.align==='left'?-1:1)*(l.w-w)/2;
+  for(let index=0;index<lines.length;index++){
+    const str=lines[index],metric=metrics[index];
+    let w=metric.width,x=metric.dx+(l.align==='center'?0:(l.align==='left'?-1:1)*(l.w-w)/2);
     if(l.stroke)c.strokeText(str,x,y);
     c.fillText(str,x,y);
     if(l.underline)c.fillRect(x-w/2,y+Math.round(l.size*.09),w,Math.max(1,l.size/18));
@@ -118,7 +118,7 @@ function position(){
     el.hidden=true;showQuad(l,layout(l).h,z)
   }
   if(!el.hidden){
-    let h=layout(l).h;const pad=6;
+    let h=layout(l).h*Warp.factor(l);const pad=6;
     Object.assign(el.style,{width:l.w*z+pad*2+'px',height:h*z+pad*2+'px',left:(l.x-l.w/2)*z-pad+'px',top:(l.y-h/2)*z-pad+'px',transform:'rotate('+l.angle+'deg)'})
   }
   $('markers').innerHTML=tool==='multi'?markBoxes(z):
@@ -156,20 +156,14 @@ function hit(p){
       if(Warp.inside(Warp.corners(l,layout(l).h),dx*Math.cos(a)-dy*Math.sin(a),dx*Math.sin(a)+dy*Math.cos(a)))return l;
       continue
     }
-    if(Math.abs(dx*Math.cos(a)-dy*Math.sin(a))<l.w/2+6/view.z&&Math.abs(dx*Math.sin(a)+dy*Math.cos(a))<layout(l).h/2+6/view.z)return l
-  }
-}
-function fitText(l,b){
-  l.w=Math.max(20,Math.round(b.w*.75));
-  let upper=Math.min(l.size,Math.floor(b.h*.55));
-  for(let size=upper;size>=5;size--){
-    l.size=size;
-    let {h,lines}=layout(l);
-    if(h<=b.h*.65&&l.text.split(/\s+/).every(s=>pen.measureText(s).width<=l.w)&&lines.every(s=>pen.measureText(s).width<=l.w))break
+    if(Math.abs(dx*Math.cos(a)-dy*Math.sin(a))<l.w/2+6/view.z&&Math.abs(dx*Math.sin(a)+dy*Math.cos(a))<layout(l).h*Warp.factor(l)/2+6/view.z)return l
   }
 }
 function region(x,y){return Balloons.find(ctx,x,y,config.tol)||Cleaner.bubble(ctx,x,y,config.tol)}
-function locate(b){return {x:b.x,y:b.y,w:b.w,h:b.h,kind:Object.hasOwn(kinds,b.kind)?b.kind:'dialog',manual:!!b.manual,shape:b.shape==='rect'?'rect':'oval'}}
+function locate(b){
+  const profile=Array.isArray(b.profile)&&b.profile.length===41&&b.profile.every(v=>Number.isFinite(v)&&v>=0&&v<=100)?b.profile.slice():undefined;
+  return {profile,x:b.x,y:b.y,w:b.w,h:b.h,kind:Object.hasOwn(kinds,b.kind)?b.kind:'dialog',manual:!!b.manual,shape:b.shape==='rect'?'rect':'oval'}
+}
 function useBubble(b,text,clean=true){
   if(clean){
     b.apply();page.layers=page.layers.filter(l=>!b.contains(l.x,l.y));
@@ -179,8 +173,9 @@ function useBubble(b,text,clean=true){
     const bubble=locate(b),style=config.autoStyles?defaultStyle(bubble.kind):null;
     const l=newLayer(text,b.x,b.y,{...(style||{}),bubble,kind:bubble.kind});
     if(bubble.kind==='system'&&!style&&config.autoStyles)Object.assign(l,{color:'#ffffff',stroke:true,strokeSize:Math.max(2,Math.round(l.size*.1)),strokeColor:'#121429',gradient:false,strokeGradient:false});
+    if(config.scriptFlow!=='style')Object.assign(l,{flow:config.scriptFlow,rowCount:0});
     l.preferredSize=l.size;
-    if(config.autoFit)fitText(l,b);else l.w=b.w*.75;
+    if(config.autoFit)fitText(l,b);else l.w=b.w*l.coverage/100;
     const lum=b.color[0]*.3+b.color[1]*.59+b.color[2]*.11;
     if(!style&&lum<88&&l.color===defaults.color)l.color='#ffffff';
     page.layers.push(l);sel=l.id
@@ -308,7 +303,7 @@ function setTool(t,open=false){
   if(tool!==t)sourcePick=false;
   placing=false;tool=t;tab='props';$('brushRing').style.display='none';
   if(t==='text'||t==='multi')sel=null;
-  if(mobile())document.body.classList.toggle('drawer',open||['repair','brush','multi'].includes(t));
+  if(mobile())document.body.classList.toggle('drawer',open||['bubble','repair','brush','multi'].includes(t));
   sync()
 }
 $$('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
@@ -330,11 +325,12 @@ function showActions(){
   let el=$('action'),html='';
   if(placing)html='Klik balon untuk baris '+(doc.line+1)+' <button id="stopPlace">Selesai</button>';
   else if(tool==='multi')html=multi.length+' balon <button id="dropMulti" '+(!multi.length?'disabled':'')+'>Batal</button><button class="accent" id="cleanMulti" '+(!multi.length?'disabled':'')+'>Bersihkan</button><button class="primary" id="fillMulti" '+(!multi.length?'disabled':'')+'>Isi naskah</button>';
-  else if(tool==='bubble')html=ic('WandSparkles')+'Klik di dalam balon untuk membersihkannya';
+  else if(tool==='bubble')html='<button id="cleanFlat" class="'+(config.cleanMode==='flat'?'primary':'')+'">Standar</button><button id="cleanSmart" class="'+(config.cleanMode==='smart'?'primary':'')+'">Smart Repair</button>';
   else if(tool==='text'&&!active())html=ic('Type')+'Klik kanvas untuk menambah teks';
   else if(tool==='brush'&&config.brushMode==='clone')html=sourcePick||!clonePoint?'Klik titik sumber kloning':'Sapukan kuas di area tujuan';
   el.innerHTML=html;el.hidden=!html;
-  if(tool==='repair'&&!placing)repairActions();
+  if($('cleanFlat'))for(const [id,mode] of [['cleanFlat','flat'],['cleanSmart','smart']])$(id).onclick=()=>{config.cleanMode=mode;lastRepair=null;sync()};
+  if((tool==='repair'||tool==='bubble'&&config.cleanMode==='smart')&&!placing)repairActions();
   if($('stopPlace'))$('stopPlace').onclick=()=>{placing=false;sync()};
   if($('dropMulti')){
     $('dropMulti').onclick=()=>{multi=[];sync()};
@@ -351,6 +347,7 @@ const range=(k,obj,label,min,max,unit='')=>'<label class="col"><span class="row 
 function fields(obj,layer=false){
   bindColors(obj);
   function set(key,v,refresh=false){
+    if(key==='rowCount')v=Number(v);
     if(obj[key]===v)return;
     if(layer)remember(obj.id+key);
     if(obj===config&&(key==='shape'||key==='combine')&&repairPending)resetMask();
@@ -359,17 +356,19 @@ function fields(obj,layer=false){
       const stroke=key==='strokeDirection';
       $(key+'Preview').style.background='linear-gradient('+(v+90)+'deg,'+(stroke?obj.strokeColor:obj.color)+','+(stroke?obj.strokeEnd:obj.endColor)+')'
     }
-    if(layer&&key==='text'&&obj.bubble&&config.autoFit){
-      const preferred=obj.preferredSize||obj.size;
-      obj.preferredSize=preferred;obj.size=preferred;
-      const oldWidth=obj.w;
-      fitText(obj,{w:oldWidth/.75,h:obj.bubble.h});
-      obj.w=oldWidth;
-      const field=document.querySelector('[data-field="size"]');
-      if(field)field.value=obj.size
+    if(layer){
+      if(key==='warp'&&obj.bend===0)obj.bend=50;
+      if(['size','w','text','font','bold','italic','leading','tracking','align','flow','coverage'].includes(key))delete obj.rows;
+      if(key==='size'||key==='w'){obj.preferredSize=obj.size;obj.fixed=true}
+      if(['coverage','flow','rowCount'].includes(key)||(obj.bubble||obj.flow!=='auto'||obj.rowCount)&&config.autoFit&&!obj.fixed&&['text','font','bold','italic','leading','tracking','stroke','strokeSize','underline','warp','bend','align'].includes(key)){
+        obj.fixed=false;reflow(obj);
+        for(const k of ['size','w']){
+          const el=document.querySelector('[data-field="'+k+'"]');
+          if(el)el.value=Math.round(obj[k])
+        }
+      }
     }
-    if(layer&&key==='size')obj.preferredSize=obj.size;
-    if(layer){template=styleOf(obj);redraw();saveSoon()}
+    if(layer){template=styleOf(obj);redraw();flowStatus(obj);saveSoon()}
     if(refresh){panel();showActions();position()}
   }
   $$('[data-c]',$('panel')).forEach(b=>b.onclick=()=>{
@@ -393,21 +392,21 @@ function textPanel(l){
   $('panel').innerHTML=
   block(heading('Teks','<div class="actions">'+tooltip('duplicate','Copy','Duplikat layer')+tooltip('delete','Trash2','Hapus layer')+'</div>')+
     '<textarea spellcheck="false" aria-label="Isi teks" id="content" data-field="text" placeholder="Ketik dialog…">'+esc(l.text)+'</textarea>'+
-    '<button id="perspective" aria-pressed="'+!!l.quad+'" class="full '+(l.quad?'on':'outlined')+'">'+ic('VectorSquare')+(l.quad?'Hapus perspektif':'Perspektif')+'</button>'+perspectiveUI(l))+
+    '<div class="typeActions"><button class="accent" id="fitOne">'+ic('Scan')+'Pas &amp; tengah</button><button id="perspective" aria-pressed="'+!!l.quad+'" class="'+(l.quad?'on':'outlined')+'">'+ic('VectorSquare')+(l.quad?'Hapus perspektif':'Perspektif')+'</button></div>'+perspectiveUI(l))+
+  shapePanel(l)+
   block(heading('Tipografi','<button class="link" id="importFont">'+ic('Upload')+'Impor font</button>')+
     '<div class="fontFamily"><span>Aa</span><select aria-label="Font" data-field="font">'+opts+'</select></div>'+
     '<div class="grid three">'+numeric('size',l,'Ukuran font',4,1500,'Type','px')+numeric('leading',l,'Tinggi baris',50,350,'UnfoldVertical','%')+numeric('tracking',l,'Jarak huruf',-30,150,'UnfoldHorizontal','px',.5)+'</div>'+
     '<div class="grid"><div class="group">'+styles+'</div><div class="group">'+choice('align','left','TextAlignStart','Rata kiri',l)+choice('align','center','TextAlignCenter','Rata tengah',l)+choice('align','right','TextAlignEnd','Rata kanan',l)+'</div></div>')+
   stylesPanel(l)+paintStyles(l)+
-  block(heading('Posisi')+'<button class="accent full" id="center">'+ic('Scan')+'Tengahkan ke balon</button>'+
+  block(heading('Posisi')+'<button class="accent full" id="center">'+ic('Scan')+'Tengahkan tanpa ubah ukuran</button>'+
+    '<button class="outlined full" id="fitPage">'+ic('Layers')+'Rapikan balon satu halaman</button>'+
     '<div class="grid"><label><span class="sub">Lebar teks</span>'+numeric('w',l,'Lebar teks',10,page.w*2,'MoveHorizontal','px')+'</label><label><span class="sub">Rotasi</span>'+numeric('angle',l,'Rotasi',-360,360,'RotateCw','°')+'</label></div>');
-  fields(l,true);bindPerspective(l);bindStyles(l);
+  fields(l,true);bindPerspective(l);bindStyles(l);bindShaping(l);
   $('duplicate').onclick=duplicate;$('delete').onclick=deleteLayer;
   $('importFont').onclick=()=>$('fonts').click();
   $('center').onclick=()=>{
-    let b=l.bubble?.manual?l.bubble:region(l.x,l.y);
-    if(!b){toast('Geser teks ke bagian dalam balon yang tertutup, lalu coba lagi.');return}
-    remember();l.x=b.x;l.y=b.y;l.bubble=locate(b);l.kind=l.bubble.kind;if(config.autoFit)fitText(l,b);
+    if(!arrange(l,false,true)){toast('Geser teks ke dalam balon tertutup, lalu coba lagi.');return}
     sync();saveSoon();toast('Teks sudah di tengah balon.')
   }
 }
@@ -422,7 +421,7 @@ function panel(){
     let content='',common=range('brush',config,'Ukuran kuas',2,220,' px');
     switch(tool){
       case 'bubble':
-        content=block(heading('Pembersih balon')+'<p>Ketuk sebuah balon, kotak narasi, atau panel sistem biru. Pada balon yang menyatu, ketuk tiap bagian secara terpisah.</p>'+range('tol',config,'Toleransi warna',4,98)+'<p class="sub">Turunkan toleransi jika batas balon ikut terpilih. Gunakan Pulihkan untuk latar bertekstur.</p>');break;
+        content=bubblePanel();break;
       case 'repair':content=repairPanel();break;
       case 'brush':
         content=block(heading('Kuas')+'<div class="group">'+choice('brushMode','paint','','Cat',config)+choice('brushMode','clone','','Kloning',config)+'</div>'+common+
@@ -491,9 +490,12 @@ function scriptPanel(){
    '<div class="row"><span class="sub" id="count"></span><button class="link" id="resetLine">Dari awal</button></div>'+
    '<button class="primary full" id="runScript">'+ic('MousePointerClick')+(placing?'Akhiri penempatan':'Pasang berurutan')+'</button>'+
    '<button class="outlined full" id="doMulti">'+ic('MessagesSquare')+(multi.length?'Isi '+multi.length+' balon terpilih':'Pilih beberapa balon')+'</button>'+
-   toggle('autoClean',config,'Bersihkan saat diisi')+toggle('autoFit',config,'Sesuaikan ukuran teks'))+
+   toggle('autoClean',config,'Bersihkan saat diisi')+toggle('autoFit',config,'Sesuaikan ukuran teks')+
+   '<label class="col"><span class="sub">Warp · Pemenggalan dialog baru</span><select data-field="scriptFlow"><option value="style">Ikuti gaya teks</option>'+Object.entries(flowNames).map(([k,v])=>'<option value="'+k+'" '+(config.scriptFlow===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label>')+
+   (page.layers.some(l=>l.bubble&&l.visible)?block('<button id="fitPage" class="outlined full">'+ic('Layers')+'Rapikan balon satu halaman</button>'):'')+
    block(heading('Antrean dialog')+'<div class="col" id="queue"></div>');
   fields(config);
+  if($('fitPage'))$('fitPage').onclick=arrangePage;
   const queue=()=>{
     let rows=scriptLines();$('count').textContent=Math.min(rows.length,doc.line)+' / '+rows.length+' baris terpasang';
     $('queue').innerHTML=rows.map((s,i)=>'<button data-line="'+i+'" class="item script-line '+(i===doc.line?'selected':i<doc.line?'used':'')+'"><b>'+String(i+1).padStart(2,'0')+'</b><span>'+esc(s)+'</span><span class="space"></span>'+ic(i<doc.line?'Check':'Plus')+'</button>').join('')||'<p class="sub">Dialog muncul setelah kamu memasukkan naskah.</p>';
@@ -657,6 +659,7 @@ function toolDown(e,p){
       if(i<0)multi.push(queued(b,p.x,p.y));else multi.splice(i,1);
       sync()
     }else{
+      if(config.cleanMode==='smart'){smartBubble(b);return}
       remember();useBubble(b,null,true);changedRaster();sync();saveSoon();toast('Balon dibersihkan.',1400)
     }
     return
@@ -732,7 +735,7 @@ stage.onpointermove=e=>{
       l.angle=e.shiftKey?Math.round(deg/15)*15:Math.round(deg)
     }else{
       let factor=Math.hypot(p.x-l.x,p.y-l.y)/g.length;
-      l.w=clamp(Math.round(o.w*factor),12,page.w*2);l.size=clamp(Math.round(o.size*factor),4,1500);l.preferredSize=l.size
+      l.w=clamp(Math.round(o.w*factor),12,page.w*2);l.size=clamp(Math.round(o.size*factor),4,1500);l.preferredSize=l.size;l.fixed=true
     }
     redraw()
   }
@@ -883,7 +886,7 @@ function rename(){
 }
 $('project').onclick=()=>pop($('project'),menu([
   ['rename','Pencil','Ubah nama'],['save','FolderDown','Simpan proyek (.inkora)'],['open','FolderOpen','Buka proyek'],['fresh','FilePlus2','Proyek baru'],null,
-  ['sampleMulti','MessagesSquare','Latihan Multi V3'],['demo','FileImage','Tambah contoh mentah'],['prev','Eye','Pratinjau'],['guide','CircleHelp','Panduan']
+  ['sampleMulti','MessagesSquare','Latihan Multi V5'],['demo','FileImage','Tambah contoh mentah'],['prev','Eye','Pratinjau'],['guide','CircleHelp','Panduan']
 ]),{rename,save:downloadProject,open:()=>$('projectFile').click(),
   fresh:()=>ask('Mulai proyek baru?','Cadangan lokal akan diganti setelah kamu memilih gambar. Unduh proyek sekarang jika ingin membukanya lagi.',()=>{addOnly='fresh';$('images').click()}),
   sampleMulti:async()=>{
@@ -909,7 +912,10 @@ async function importFonts(files){
     }catch{}
   }
   if(first){
-    if(active()){remember();active().font=first}
+    if(active()){
+      remember();let l=active();l.font=first;delete l.rows;
+      if(l.bubble&&config.autoFit&&!l.fixed)fitText(l,l.bubble)
+    }
     template.font=first;saveSoon();sync()
   }
   toast(n+' font diimpor.'+(n<files.length?' Periksa format dan ukuran (maks. 30 MB).':''))
@@ -940,13 +946,17 @@ function cleanProject(raw){
         if(!Warp.valid(l.quad))throw Error();layer.quad=l.quad
       }
       for(const k of Object.keys(defaults)){
+        if(Object.hasOwn(typeDefaults,k)){layer[k]=typeSettings(l)[k];continue}
         if(k in extraStyles&&l[k]===undefined){layer[k]=extraStyles[k];continue}
         if(typeof l[k]!==typeof defaults[k])throw Error();
         layer[k]=l[k]
       }
       if(![...presets,...o.fonts.map(f=>f.family)].includes(l.font)||![l.color,l.strokeColor,l.shadowColor,layer.endColor,layer.strokeEnd].every(v=>/^#[a-f0-9]{6}$/i.test(v))||![layer.x,layer.y,layer.w].every(Number.isFinite))throw Error();
       layer.size=clamp(layer.size,4,1500);
-      if(l.bubble&&[l.bubble.w,l.bubble.h,l.bubble.x,l.bubble.y].every(Number.isFinite))layer.bubble=locate(l.bubble);
+      if(l.fixed)layer.fixed=true;
+      const normal=t=>t.trim().replace(/\s+/g,' ');
+      if(Array.isArray(l.rows)&&l.rows.length<=24&&l.rows.every(v=>typeof v==='string')&&normal(l.rows.join(' '))===normal(layer.text))layer.rows=l.rows.slice();
+      if(l.bubble&&l.bubble.w>0&&l.bubble.h>0&&[l.bubble.w,l.bubble.h,l.bubble.x,l.bubble.y].every(Number.isFinite))layer.bubble=locate(l.bubble);
       if(Object.hasOwn(kinds,l.kind))layer.kind=l.kind;
       if(Number.isFinite(l.preferredSize))layer.preferredSize=clamp(l.preferredSize,4,1500);
       return layer
@@ -975,6 +985,9 @@ function help(){
     ['Mulai menyunting','Impor gambar atau seret beberapa halaman ke kanvas. Pilih menu judul untuk menambahkan contoh mentah.'],
     ['Bersih dan Pulihkan','Klik di dalam balon polos yang tertutup. Untuk latar rumit, sapu tulisan sedikit demi sedikit dengan Pulihkan. Gunakan Kuas dan mode Kloning untuk menyambung garis.'],
     ['Menata teks','Klik Teks lalu pilih balon. Klik dua kali pada dialog untuk mengetik. Seret kotak, sudut, atau pegangan bawah untuk menggeser, mengubah ukuran, atau memutar.'],
+    ['Pas & tengah','Pilih satu layer lalu tekan Pas & tengah untuk menyesuaikan ulang. Naskah → Rapikan balon satu halaman memperbaiki beberapa layer dari proyek lama sekaligus.'],
+    ['Warp · Pemenggalan','Pilih susunan kata dan jumlah baris di Properti. Gunakan Manual dan Enter untuk menentukan jeda sendiri. Efek lengkung huruf tersedia terpisah.'],
+    ['Bersih · Smart Repair','Pilih Smart Repair lalu ketuk balon. Mask huruf langsung dipakai untuk memperbaiki latar. Gunakan Pulihkan untuk menandai bagian lain secara manual.'],
     ['Perspektif dan gradasi','Aktifkan Perspektif pada layer teks, lalu tarik empat titik sudut. Gradasi teks dan Gradasi garis luar punya dua warna dan sudut yang terpisah.'],
     ['Pipet warna','Tekan ikon pipet di samping warna. Geser di atas kanvas lalu lepaskan pada warna tujuan. Tombol I juga bisa mengambil warna teks atau kuas.'],
     ['Multi dengan seleksi','Ketuk tiap balon, seret kotak Area untuk menentukan satu dialog sendiri, atau gunakan Pindai untuk mencari beberapa balon sekaligus. Ubah jenis dan urutan di Properti. Area mengganti seluruh isi kotak saat pembersihan aktif.'],

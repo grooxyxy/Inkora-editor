@@ -79,6 +79,12 @@ function makeCleaner(){
       }
       return {x:cx+x,y:cy+y,w:sw,h:sh,color:[red,gr,bl],pixels:holes.length,
         contains:(u,v)=>{let i=Math.round(u-x),j=Math.round(v-y);return i>=L&&i<=R&&j>=T&&j<=B&&state[j*w+i]!==3},
+        inkMask(emit){
+          const bits=new Uint8Array(n);
+          for(const p of holes)for(const q of [p,p-1,p+1,p-w,p+w,p-w-1,p-w+1,p+w-1,p+w+1])
+            if(state[q]!==3)bits[q]=1;
+          emit(x,y,w,h,bits)
+        },
         apply(){ctx.putImageData(image,x,y,L,T,R-L+1,B-T+1)}
       }
     }

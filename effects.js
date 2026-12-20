@@ -17,12 +17,31 @@ const Warp=(()=>{
   function inverse([a,b,c,d,e,f,g,h,k]){
     return [e*k-f*h,c*h-b*k,b*f-c*e,f*g-d*k,a*k-c*g,c*d-a*f,d*h-e*g,b*g-a*h,a*e-b*d]
   }
+  // Local deformation in unit coordinates. Each column is an affine
+  // vertical map, so its inverse remains defined at either slider limit.
+  function factor(l){
+    const a=Math.abs((l.bend??50)/100);
+    return 1+a*({arc:.78,wave:.76,bulge:.7,flag:.72,rise:.85,fan:.68,pinch:.64}[l.warp]||0)
+  }
+  function column(kind,t,a){
+    const x=Math.max(-1,Math.min(1,t)),q=x*x;
+    switch(kind){
+      case 'arc':return [a*.38*(2*q-1),1];
+      case 'wave':return [a*.37*Math.sin(Math.PI*x),1];
+      case 'bulge':return [0,1+a*.68*(1-q)];
+      case 'flag':return [a*.35*Math.cos(Math.PI*(x+.24)),1+a*.15*Math.sin(Math.PI*(x+.24))];
+      case 'rise':return [-a*.42*x,1];
+      case 'fan':return [0,1+a*.66*x];
+      case 'pinch':return [0,1-a*.62*(1-q)];
+      default:return [0,1]
+    }
+  }
   const box=(l,h)=>{
     const pad=3+(l.stroke?l.strokeSize:0)+l.size*.12;
-    return [l.w+pad*2,h+pad*2]
+    return [l.w+pad*2,(h+pad*2)*factor(l)]
   };
   function corners(l,h){
-    let [w,height]=box(l,h);return l.quad.map(([u,v])=>[u*w,v*height])
+    let [w,height]=box(l,h);return (l.quad||square()).map(([u,v])=>[u*w,v*height])
   }
   function inside(q,x,y){
     return q.every(([u,v],i)=>{
@@ -31,29 +50,54 @@ const Warp=(()=>{
   }
   const cache=new WeakMap();
   function build(l,h,render){
-    const [W,H]=box(l,h),q=corners(l,h),xs=q.map(p=>p[0]),ys=q.map(p=>p[1]);
+    const [W,total]=box(l,h),fctr=factor(l),H=total/fctr,q=corners(l,h),xs=q.map(p=>p[0]),ys=q.map(p=>p[1]);
     const left=Math.floor(Math.min(...xs)),top=Math.floor(Math.min(...ys));
     const width=Math.max(1,Math.ceil(Math.max(...xs))-left),height=Math.max(1,Math.ceil(Math.max(...ys))-top);
     const scale=Math.min(2.5,Math.sqrt(2400000/(W*H)),8000/W,8000/H);
     const src=document.createElement('canvas'),dst=document.createElement('canvas');
     const sw=src.width=Math.max(2,Math.ceil(W*scale)),sh=src.height=Math.max(2,Math.ceil(H*scale));
     const c=src.getContext('2d');c.translate(sw/2,sh/2);c.scale(sw/W,sh/H);
-    render(c,{...l,quad:null,x:0,y:0,angle:0,shadow:false,opacity:100});
+    render(c,{...l,warp:"none",quad:null,x:0,y:0,angle:0,shadow:false,opacity:100});
     const data=c.getImageData(0,0,sw,sh).data;
     const s=Math.min(1.5,Math.sqrt(2500000/(width*height)),8000/width,8000/height);
     const w=dst.width=Math.ceil(width*s),hh=dst.height=Math.ceil(height*s);
     const out=dst.getContext('2d'),im=out.createImageData(w,hh),pixels=im.data;
     const [a,b,f,d,e,k,g,m,j]=inverse(map(q));
+    const warped=fctr!==1;
+    const columns=Math.min(8192,Math.max(512,sw));
+    const profiles=new Float32Array((columns+1)*2);
+    if(warped){
+      // Use the width occupied by the letters, not a wide empty text box.
+      let xMin=sw,xMax=0;
+      for(let p=3;p<data.length;p+=4)if(data[p]>8){
+        const px=((p-3)/4)%sw;xMin=Math.min(xMin,px);xMax=Math.max(xMax,px)
+      }
+      for(let i=0;i<=columns;i++){
+        const x=(2*i*sw/columns-xMin-xMax-1)/Math.max(1,xMax-xMin+1);
+        const [shift,stretch]=column(l.warp,x,l.bend/100);
+        profiles[2*i]=shift*h/H;profiles[2*i+1]=1/stretch
+      }
+    }
+    let x0=w,x1=-1,y0=hh,y1=-1;
     // Backward mapping + premultiplied bilinear sampling avoids triangle seams.
     for(let y=0;y<hh;y++){
       const yy=top+(y+.5)*height/hh;
       for(let x=0;x<w;x++){
         const xx=left+(x+.5)*width/w,z=g*xx+m*yy+j;
-        const u=(a*xx+b*yy+f)/z*sw-.5,v=(d*xx+e*yy+k)/z*sh-.5;
+        const unit=(a*xx+b*yy+f)/z,u=unit*sw-.5;
+        let sy=(d*xx+e*yy+k)/z;
+        if(warped&&unit>=0&&unit<1){
+          const id=unit*columns,idx=Math.floor(id)*2,r=id-Math.floor(id);
+          const shift=profiles[idx]*(1-r)+profiles[idx+2]*r;
+          const ratio=profiles[idx+1]*(1-r)+profiles[idx+3]*r;
+          sy=.5+((sy-.5)*fctr-shift)*ratio
+        }
+        const v=sy*sh-.5;
         if(!(u>=0&&v>=0&&u<sw-1&&v<sh-1))continue;
         const ix=u|0,iy=v|0,fx=u-ix,fy=v-iy,i=(iy*sw+ix)*4,t=i+4*sw;
         const A=(1-fx)*(1-fy)*data[i+3],B=fx*(1-fy)*data[i+7],C=(1-fx)*fy*data[t+3],D=fx*fy*data[t+7],alpha=A+B+C+D;
         if(alpha<.5)continue;
+        if(alpha>8){x0=Math.min(x,x0);x1=Math.max(x,x1);y0=Math.min(y,y0);y1=Math.max(y,y1)}
         const o=4*(y*w+x);pixels[o+3]=alpha;
         for(let channel=0;channel<3;channel++){
           let r=i+channel,s=t+channel;
@@ -62,6 +106,7 @@ const Warp=(()=>{
       }
     }
     out.putImageData(im,0,0);
+    if(warped&&!l.quad&&x1>=x0)return {dst,left:-(x0+x1+1)*width/(2*w),top:-(y0+y1+1)*height/(2*hh),width,height};
     return {dst,left,top,width,height}
   }
   function draw(c,l,h,render){
@@ -70,7 +115,7 @@ const Warp=(()=>{
     if(saved?.key!==key){saved=build(l,h,render);saved.key=key;cache.set(l,saved)}
     c.drawImage(saved.dst,saved.left,saved.top,saved.width,saved.height)
   }
-  return {valid,square,map,inverse,box,corners,inside,draw}
+  return {valid,square,map,inverse,box,corners,inside,draw,factor,column}
 })();
 if(typeof module!=='undefined')module.exports=Warp;
 

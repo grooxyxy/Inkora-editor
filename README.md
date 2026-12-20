@@ -1,4 +1,4 @@
-# Inkora Studio V3
+# Inkora Studio V5
 
 Editor webtoon statis dalam bahasa Indonesia. Semua pemrosesan gambar, huruf dan naskah berjalan di browser. Aplikasi tidak mengirimkan materi yang diimpor ke server dan tidak memerlukan token, model bahasa, atau instalasi Node.js.
 
@@ -15,13 +15,31 @@ Jangan sertakan halaman komik pribadi, berkas proyek, naskah, atau font berlisen
 
 Dokumentasi [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
 
-## Memperbarui dari V1 atau V2
+## Memperbarui dari V1 hingga V4
 
-Unduh proyek lama dalam format .inkora untuk cadangan. Unggah versi mandiri sebagai index.html atau perbarui semua berkas dari ZIP. Jangan mencampur skrip lama dengan skrip baru. Gunakan alamat situs yang sama supaya penyimpanan lokal tetap dapat diakses. Versi ini bisa membuka proyek V1 dan V2. Simpan salinan proyek terpisah jika ingin mempertahankan versi lama.
+Unduh proyek lama dalam format .inkora untuk cadangan. Unggah versi mandiri sebagai index.html atau perbarui semua berkas dari ZIP. Jangan mencampur skrip lama dengan skrip baru. Gunakan alamat situs yang sama supaya penyimpanan lokal tetap dapat diakses. Versi ini bisa membuka proyek V1 hingga V4. Simpan salinan proyek terpisah jika ingin mempertahankan versi lama.
 
-## Yang baru di V3
+## Warp dan Bersih di V5
 
-Tanda V3 terlihat di dekat logo, termasuk di HP. Untuk mencoba tanpa mengimpor gambar, buka menu judul proyek → **Latihan Multi V3**. Latihan menambahkan satu halaman. Pilih **Multi → Pindai** dan seret kotak mengelilingi seluruh contoh. Targetnya enam area dalam urutan baca. Pilih **Bersihkan** atau buka **Naskah** dan masukkan enam dialog berikut.
+- Pilih layer → **Properti → Warp · Pemenggalan**. Pilih Otomatis, Oval, Kotak, Berlian, Piramida, Terbalik, Jam pasir atau Manual. Coba **Jumlah baris** dari 1 hingga 16 atau Otomatis. Pola menjadi panduan lebar baris, hasilnya bergantung pada panjang kata, font, ruang balon dan jeda paksa. Jika jumlah baris tidak memungkinkan, lihat jumlah aktual di bawah pratinjau.
+- **Edit baris** menyalin pemenggalan saat ini ke kolom teks. Pakai Enter untuk menentukan jeda. **Gabung baris** menyatukan baris dengan spasi dan kembali ke Otomatis. Efek distorsi V4 ada di **Efek lengkung huruf**.
+- Sebelum menempel banyak dialog, pilih pola di **Naskah → Warp · Pemenggalan dialog baru** dan aktifkan **Sesuaikan ukuran teks**. Di naskah, gunakan dua karakter `\n` untuk jeda dalam satu dialog. Gaya balon dapat menyimpan pilihan pola dan jumlah baris.
+- **Bersih → Smart Repair** memakai mask huruf otomatis saat kamu mengetuk balon. Buka Properti untuk memilih Otomatis, Pola, Garis, atau Gradasi. Bisa dibandingkan dengan kondisi awal. Layer teks terpisah dipertahankan. Mode ini berlaku untuk ketukan langsung di alat Bersih. Pembersihan saat Isi naskah dan Multi tetap menggunakan cara standar.
+- Mask tergantung pendeteksian balon dan kontras tinta. Gambar rumit di dalam balon dapat ikut terpilih. Jika hasil kurang baik, gunakan Urungkan dan tandai sendiri lewat Pulihkan. Batas pemulihan per area sekitar 1,9 juta piksel termasuk tepi.
+- Jalankan `node tests/flow-v5.cjs` dengan @napi-rs/canvas untuk memeriksa pemenggalan dan pemulihan enam balon latihan. Uji memeriksa perubahan di dalam mask serta kesamaan piksel di luar mask.
+
+## Mengatur teks dan posisi
+
+- **Multi → Ketuk** menampilkan garis seleksi mengikuti kontur balon yang berhasil ditelusuri. V4 memeriksa lebar bidang di kedua sisi lekukan sebelum memisahkannya. Titik tengah dihitung dari badan balon, dengan mengurangi pengaruh ekor panjang dan sudut runcing. Periksa hasil sebelum mengisi naskah.
+- **Naskah → Sesuaikan ukuran teks** aktif secara bawaan. Saat dialog ditempel ke balon, ukuran dapat bertambah atau berkurang. Pemenggalan memperhitungkan ukuran huruf yang tampak, panjang kata, tinggi baris, garis luar, dan lebar balon pada berbagai ketinggian.
+- Untuk mengatur layer lama, buka **Naskah → Rapikan balon satu halaman**. Hanya layer yang terlihat dan terkait dengan balon yang dihitung ulang. Ukuran dan posisi manual layer tersebut ikut diganti. Urungkan satu kali untuk mengembalikan semuanya. Untuk satu layer pilih **Properti → Pas & tengah**. Pilih **Properti → Posisi → Tengahkan tanpa ubah ukuran** untuk mempertahankan ukuran.
+- Di **Properti → Warp · Pemenggalan → Efek lengkung huruf**, pilih Normal, Busur, Gelombang, Cembung, Bendera, Miring, Kipas, atau Cekung. Geser **Lengkungan** dari −100% sampai +100%. Efek tetap dapat diubah setelah proyek dibuka kembali. Jika layer terkait dengan balon, **Isi balon** mengatur luas ruang teks dari 55% sampai 94% dengan nilai awal 76%. **Susunan baris** menawarkan Otomatis, Oval, Kotak, dan Berlian. Batas balon yang terdeteksi tetap membatasi ruang tiap baris.
+- Mengatur ukuran atau lebar teks secara manual menghentikan penyesuaian otomatis pada layer itu. Gunakan **Pas & tengah** untuk menghitung ulang. Periksa tepi setelah memutar teks, menambah bayangan, atau menggeser perspektif secara manual. Untuk naskah sangat panjang, pertimbangkan membagi dialog.
+- JPG dan PNG hasil ekspor hanya berisi piksel. Gunakan proyek .inkora jika tersedia. Jika hanya ada gambar jadi, bersihkan tulisan dan tempel ulang terjemahannya. Untuk kontur terbuka atau tidak tepat, gunakan **Multi → Area** dan tandai ruang teks yang aman.
+
+## Mencoba Multi
+
+Tanda V5 terlihat di dekat logo, termasuk di HP. Untuk mencoba tanpa mengimpor gambar, buka menu judul proyek → **Latihan Multi V5**. Latihan menambahkan satu halaman. Pilih **Multi → Pindai** dan seret kotak mengelilingi seluruh contoh. Targetnya enam area dalam urutan baca. Pilih **Bersihkan** atau buka **Naskah** dan masukkan enam dialog berikut.
 
 ```text
 Tiga malam kemudian...
@@ -44,7 +62,7 @@ TERKIRIM
 
 Pilih layer teks → **Properti → Gaya balon** di bawah Tipografi. Tentukan jenis, atur gaya teks, lalu pilih **Simpan gaya**. Jenis yang tersedia meliputi Dialog, Narasi kotak, Balon menyatu, Pikiran / sinar, Panel sistem, dan Efek suara. Efek suara dipilih secara manual. Nama yang sama memperbarui gaya lama untuk jenis tersebut. Tiap jenis bisa memuat hingga 60 gaya.
 
-Pilih **Muat gaya** untuk layer aktif. Gaya terbaru menjadi gaya utama yang digunakan oleh penempatan otomatis. Pilih gaya lain dan tekan **Jadikan utama** untuk menggantinya. Sakelar **Pakai otomatis per jenis** mengendalikan penerapan otomatis. Ukuran masih dapat mengecil bila penyesuaian ukuran teks aktif. Posisi, perspektif, isi, dan visibilitas layer tetap independen.
+Pilih **Muat gaya** untuk layer aktif. Gaya terbaru menjadi gaya utama yang digunakan oleh penempatan otomatis. Pilih gaya lain dan tekan **Jadikan utama** untuk menggantinya. Sakelar **Pakai otomatis per jenis** mengendalikan penerapan otomatis. Ukuran bisa membesar atau mengecil saat penempatan otomatis aktif. Pilihan Warp dan susunan baris ikut disimpan. Posisi, perspektif, isi, dan visibilitas layer tetap independen.
 
 Koleksi gaya tersimpan di browser untuk alamat web ini. Untuk memindahkannya atau mencadangkannya, pilih **Ekspor semua** lalu **Impor gaya** dengan berkas JSON. Berkas proyek .inkora menyimpan layer, tipografi yang sudah diterapkan, dan font proyek. Koleksi preset dicadangkan terpisah. Jika menggunakan font impor, masukkan font yang sama di proyek tujuan.
 
@@ -76,7 +94,7 @@ Koleksi gaya tersimpan di browser untuk alamat web ini. Untuk memindahkannya ata
 
 4. Pilih **Pilih beberapa balon** atau **Multi**. Klik balon atas lalu bawah. Nomor menunjukkan urutan baca. Klik ulang untuk membatalkan satu pilihan. Pilih **Isi naskah**. Pilihan **Bersihkan saat diisi** menghapus teks lama, termasuk layer teks yang titik tengahnya ada di balon. Matikan opsi tersebut jika ingin mempertahankan tulisan lama.
 5. Untuk menempatkan satu per satu, pilih **Pasang berurutan**. Klik balonnya. Jika tidak ada balon tertutup yang terdeteksi, teks dipasang bebas. Tekan Esc atau **Selesai** untuk berhenti. Klik salah satu baris pada antrean untuk mulai dari sana.
-6. Klik dua kali pada dialog untuk mengeditnya. Tarik kotak untuk memindahkan, titik sudut untuk mengubah ukuran dan lingkaran bawah untuk memutar. Gunakan **Tengahkan ke balon** jika perlu. **Layer** mengatur urutan, duplikasi, dan visibilitas teks.
+6. Klik dua kali pada dialog untuk mengeditnya. Tarik kotak untuk memindahkan, titik sudut untuk mengubah ukuran dan lingkaran bawah untuk memutar. Gunakan **Pas & tengah** jika perlu. **Layer** mengatur urutan, duplikasi, dan visibilitas teks.
 7. Pilih **Ekspor** untuk mengunduh halaman aktif dalam PNG, JPEG, WebP, PNG teks transparan, atau PNG latar tanpa layer teks. Gambar memakai resolusi asli. Garis seleksi, penanda, dan kontrol tidak ikut diekspor.
 
 ## Detail alat
@@ -117,12 +135,19 @@ Untuk menjalankan versi kode sumber di komputer, dari folder hasil ekstraksi jal
 - `bubbles.js` menelusuri bentuk dan memisahkan balon. `multi.js` mengelola seleksi serta latihan. `styles.js` menyimpan, memuat, mengimpor dan mengekspor gaya.
 - `editor.js` mengatur kanvas, alat, tipografi, berkas dan proyek.
 - `cleaner.js` berisi algoritma pembersihan piksel. `repair-ui.js` mengatur seleksi, pemrosesan di Web Worker, dan perbandingan hasil.
-- `effects.js` menangani pemetaan perspektif empat titik dan gradasi warna.
+- `typeset.js` mengukur huruf, menyeimbangkan baris dan menyesuaikan posisi.
+- `effects.js` menangani Warp, perspektif empat titik dan gradasi warna.
 - `colors.js` mengatur palet, pipet, serta pratinjau warna.
 - `inkora.css` mengatur tata letak desktop dan seluler.
 - `assets/` memuat ilustrasi contoh yang dibuat untuk editor, ikon, serta lisensi Lucide.
 - `fonts/` memuat font lokal. Lisensi SIL Open Font License disertakan untuk masing-masing keluarga yang menggunakannya. Inkora Comic dibuat khusus untuk editor ini dan bebas digunakan, disematkan, diubah, atau dibagikan.
 
+
+## Pengujian V4
+
+Dari folder source, jalankan `node tests/typeset-v4.cjs` dengan pustaka uji @napi-rs/canvas. Uji membuat balon bersudut berekor panjang dan memeriksa jumlah area, titik tengah, ukuran huruf dari dua ukuran awal, pemenggalan kata, dan posisi piksel huruf. Delapan pilihan Warp diuji pada −80% dan +80% dengan dan tanpa perspektif. Pengujian memakai bentuk buatan agar bisa diulang tanpa materi pribadi.
+
+Pada contoh tangkapan layar 674 × 1536, V3 membagi balon bersudut dan menempatkan penanda kiri sekitar (267, 659). V4 membaca satu badan balon dengan titik tengah sekitar (329, 657). Sampel kedua diuji pada sepuluh skala. Ini adalah koordinat layar uji. Hasil pada gambar asli dapat berbeda. Untuk pindai, batasi seleksi ke panel komik agar ikon aplikasi dan area putih di luar panel tidak ikut dipilih.
 
 ## Pengujian V3
 
