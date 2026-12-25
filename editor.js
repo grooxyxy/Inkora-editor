@@ -39,8 +39,8 @@ function modal(title,content){
   $('dismiss').onclick=()=>dialogClose();$('modal').showModal()
 }
 const dialogClose=()=>$('modal').close();
-function ask(title,message,fn){
-  modal(title,'<p>'+esc(message)+'</p><div class="pair"><button id="cancel">Batal</button><button class="primary" id="ok">Lanjutkan</button></div>');
+function ask(title,message,fn,action='Lanjutkan'){
+  modal(title,'<p>'+esc(message)+'</p><div class="pair"><button id="cancel">Batal</button><button class="primary" id="ok">'+esc(action)+'</button></div>');
   $('cancel').onclick=dialogClose;$('ok').onclick=()=>{dialogClose();fn()}
 }
 function newLayer(text,x,y,extras={}){
@@ -779,6 +779,7 @@ document.addEventListener('keydown',e=>{
   }
   if(mod&&k==='s'){e.preventDefault();downloadProject();return}
   if(e.target.matches('input,textarea,select,[contenteditable]'))return;
+  if((k==='enter'||e.code==='Space')&&e.target.closest('button,summary'))return;
   if(e.code==='Space'){e.preventDefault();holdingSpace=true;return}
   if(gesture)return;
   if(mod&&['z','y','d','o','e'].includes(k)){
@@ -809,7 +810,8 @@ document.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>{if(e.code==='Space')holdingSpace=false});
 window.addEventListener('blur',()=>{holdingSpace=false;pointers.clear();finishGesture(true)});
 
-function fileBase(s){return s.replace(/\.[^.]+$/,'').replace(/[\\/:*?"<>|]/g,'_').trim().slice(0,100)||'Inkora'}
+function safeName(s){return s.replace(/[\x00-\x1f\\/:*?"<>|]/g,'_').trim().slice(0,100).replace(/[. ]+$/,'')||'Inkora'}
+function fileBase(s){return safeName(s.replace(/\.[^.]+$/,''))}
 function download(blob,name){
   if(!blob){toast('Ekspor gagal. Periksa batas ukuran kanvas browser.');return}
   let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();
@@ -817,12 +819,12 @@ function download(blob,name){
 }
 function downloadProject(){
   if(!page)return;
-  download(new Blob([JSON.stringify(doc)],{type:'application/json'}),fileBase(doc.title)+'.inkora')
+  download(new Blob([JSON.stringify(doc)],{type:'application/json'}),safeName(doc.title.replace(/\.inkora$/i,''))+'.inkora')
 }
 async function exportImage(format){
   if(!page||busy)return;
   let c=document.createElement('canvas');c.width=page.w;c.height=page.h;
-  let g=c.getContext('2d'),filename=fileBase(doc.title)+(doc.pages.length>1?'-'+String(doc.at+1).padStart(2,'0'):'');
+  let g=c.getContext('2d'),filename=safeName(page.name||doc.title);
   if(format==='jpeg'){g.fillStyle='white';g.fillRect(0,0,c.width,c.height)}
   try{
     if(format!=='text')g.drawImage(base,0,0);else filename+='-teks';
@@ -938,9 +940,10 @@ function cleanProject(raw){
     return {family:String(f.family),data:String(f.data)}
   });
   const validSrc=s=>typeof s==='string'&&/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(s);
-  o.pages=raw.pages.map(p=>{
+  o.pages=raw.pages.map((p,index)=>{
     if(!validCanvas(p.w,p.h)||!validSrc(p.src)||!validSrc(p.thumb)||!Array.isArray(p.layers))throw Error();
-    return {src:p.src,thumb:p.thumb,name:String(p.name),w:p.w,h:p.h,layers:p.layers.map(l=>{
+    const name=typeof p.name==='string'&&p.name.trim()||o.title+(raw.pages.length>1?'-'+String(index+1).padStart(2,'0'):'');
+    return {src:p.src,thumb:p.thumb,name,w:p.w,h:p.h,layers:p.layers.map(l=>{
       let layer={id:uid(),text:String(l.text),x:+l.x,y:+l.y,w:clamp(+l.w,1,65534)};
       if(l.quad!=null){
         if(!Warp.valid(l.quad))throw Error();layer.quad=l.quad
@@ -991,9 +994,9 @@ function help(){
     ['Perspektif dan gradasi','Aktifkan Perspektif pada layer teks, lalu tarik empat titik sudut. Gradasi teks dan Gradasi garis luar punya dua warna dan sudut yang terpisah.'],
     ['Pipet warna','Tekan ikon pipet di samping warna. Geser di atas kanvas lalu lepaskan pada warna tujuan. Tombol I juga bisa mengambil warna teks atau kuas.'],
     ['Multi dengan seleksi','Ketuk tiap balon, seret kotak Area untuk menentukan satu dialog sendiri, atau gunakan Pindai untuk mencari beberapa balon sekaligus. Ubah jenis dan urutan di Properti. Area mengganti seluruh isi kotak saat pembersihan aktif.'],
-    ['Gaya balon','Pilih layer teks lalu buka Properti → Gaya balon. Pilih jenis dan simpan gaya. Gaya utama tiap jenis dipakai saat mengisi balon berikutnya. Ekspor dan impor gaya untuk pindah perangkat.'],
+    ['Gaya balon','Pilih layer teks lalu buka Properti → Gaya balon. Simpan gaya baru atau muat gaya dari daftar. Untuk mengeditnya, ubah tampilan teks lalu pilih Timpa gaya. Ubah nama dan Hapus hanya memengaruhi daftar gaya.'],
     ['Naskah dan Multi','Tempel terjemahan atau impor TXT, TSV, atau SRT. Pasang secara berurutan, atau tandai beberapa balon lalu pilih Isi naskah. Klik baris tertentu untuk mulai di sana.'],
-    ['Simpan dan ekspor','Satu proyek terakhir disimpan di browser ini. Unduh berkas .inkora untuk cadangan termasuk font impor. Ekspor menghasilkan satu halaman aktif pada resolusi asli.']
+    ['Simpan dan ekspor','Unduh proyek .inkora untuk mencadangkan gambar, teks dan font impor. Ekspor gambar memakai nama file halaman aktif dan resolusi aslinya.']
   ].map(([t,p])=>'<div class="col"><b>'+t+'</b><p>'+p+'</p></div>').join('')+'<button class="outlined full" id="seeKeys">'+ic('Keyboard')+'Pintasan keyboard</button>');
   $('seeKeys').onclick=keys
 }

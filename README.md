@@ -60,11 +60,13 @@ TERKIRIM
 
 ### Gaya balon
 
-Pilih layer teks → **Properti → Gaya balon** di bawah Tipografi. Tentukan jenis, atur gaya teks, lalu pilih **Simpan gaya**. Jenis yang tersedia meliputi Dialog, Narasi kotak, Balon menyatu, Pikiran / sinar, Panel sistem, dan Efek suara. Efek suara dipilih secara manual. Nama yang sama memperbarui gaya lama untuk jenis tersebut. Tiap jenis bisa memuat hingga 60 gaya.
+Pilih layer teks lalu buka **Properti → Gaya balon** di bawah Tipografi. Pilih jenis balon, atur tampilan teks, lalu tekan **Simpan gaya**. Jika sudah punya gaya, pilih **Simpan baru**. Beri nama lalu tekan **Simpan**. Jika nama sudah ada untuk jenis balon yang sama, tombol berubah menjadi **Timpa gaya**.
 
-Pilih **Muat gaya** untuk layer aktif. Gaya terbaru menjadi gaya utama yang digunakan oleh penempatan otomatis. Pilih gaya lain dan tekan **Jadikan utama** untuk menggantinya. Sakelar **Pakai otomatis per jenis** mengendalikan penerapan otomatis. Ukuran bisa membesar atau mengecil saat penempatan otomatis aktif. Pilihan Warp dan susunan baris ikut disimpan. Posisi, perspektif, isi, dan visibilitas layer tetap independen.
+- **Muat gaya** menerapkan gaya yang dipilih ke layer aktif, termasuk font, ukuran, warna, garis luar, bayangan dan Warp. Kamu bisa memilih gaya dari jenis balon lain. Isi teks, posisi, rotasi, perspektif dan jenis balon tetap mengikuti layer tujuan.
+- Untuk mengedit gaya, muat dulu gaya itu, ubah tampilan teks, lalu pilih **Timpa gaya** dan konfirmasi. **Ubah nama** hanya mengganti namanya. **Hapus** mengeluarkan gaya dari daftar setelah kamu mengonfirmasi. Perubahan pada daftar tidak mengubah layer lain yang sudah memakai gaya itu.
+- Jika **Pakai otomatis per jenis** aktif, Inkora memakai gaya utama tiap jenis saat mengisi balon baru. Gaya baru menjadi gaya utama. Untuk menggantinya, pilih gaya lain lalu tekan **Jadikan utama**. Penempatan otomatis dapat menyesuaikan ukuran teks dengan ruang balon.
 
-Koleksi gaya tersimpan di browser untuk alamat web ini. Untuk memindahkannya atau mencadangkannya, pilih **Ekspor semua** lalu **Impor gaya** dengan berkas JSON. Berkas proyek .inkora menyimpan layer, tipografi yang sudah diterapkan, dan font proyek. Koleksi preset dicadangkan terpisah. Jika menggunakan font impor, masukkan font yang sama di proyek tujuan.
+Browser menyimpan hingga 360 gaya untuk alamat web ini. Untuk memindahkannya, pilih **Ekspor gaya** lalu **Impor gaya** dengan berkas JSON di perangkat tujuan. Inkora juga membaca koleksi lama yang dikelompokkan per jenis balon. Berkas proyek .inkora menyimpan layer, tipografi yang sudah diterapkan, dan font proyek. Jika menggunakan font impor, masukkan font yang sama di proyek tujuan.
 
 ## Smart Repair
 
@@ -95,7 +97,7 @@ Koleksi gaya tersimpan di browser untuk alamat web ini. Untuk memindahkannya ata
 4. Pilih **Pilih beberapa balon** atau **Multi**. Klik balon atas lalu bawah. Nomor menunjukkan urutan baca. Klik ulang untuk membatalkan satu pilihan. Pilih **Isi naskah**. Pilihan **Bersihkan saat diisi** menghapus teks lama, termasuk layer teks yang titik tengahnya ada di balon. Matikan opsi tersebut jika ingin mempertahankan tulisan lama.
 5. Untuk menempatkan satu per satu, pilih **Pasang berurutan**. Klik balonnya. Jika tidak ada balon tertutup yang terdeteksi, teks dipasang bebas. Tekan Esc atau **Selesai** untuk berhenti. Klik salah satu baris pada antrean untuk mulai dari sana.
 6. Klik dua kali pada dialog untuk mengeditnya. Tarik kotak untuk memindahkan, titik sudut untuk mengubah ukuran dan lingkaran bawah untuk memutar. Gunakan **Pas & tengah** jika perlu. **Layer** mengatur urutan, duplikasi, dan visibilitas teks.
-7. Pilih **Ekspor** untuk mengunduh halaman aktif dalam PNG, JPEG, WebP, PNG teks transparan, atau PNG latar tanpa layer teks. Gambar memakai resolusi asli. Garis seleksi, penanda, dan kontrol tidak ikut diekspor.
+7. Pilih **Ekspor** untuk mengunduh halaman aktif dalam PNG, JPEG atau WebP pada resolusi asli. Inkora mengikuti nama file halaman itu, termasuk di proyek dengan banyak halaman. Misalnya, `bab.02.jpg` menjadi `bab.02.png` jika kamu memilih PNG. Ekspor teks transparan menghasilkan `bab.02-teks.png` dan latar tanpa teks menghasilkan `bab.02-latar.png`. Berkas `.inkora` memakai nama proyek.
 
 ## Detail alat
 

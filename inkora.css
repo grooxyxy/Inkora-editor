@@ -53,7 +53,7 @@ nav .util svg{height:20px;width:20px}
 #workspace{display:flex;flex-direction:column;min-width:0}
 #stage{flex:auto;position:relative;overflow:hidden;touch-action:none;outline:none;background-color:#ebedf3;background-image:radial-gradient(#cdd2de .8px, transparent .9px);background-position:center;background-size:18px 18px}
 #paper{position:absolute;background:white;box-shadow:0 4px 18px #222d471a,0 1px 4px #19263715;transform-origin:0 0}
-canvas,#markers{width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
+#paper>canvas,#markers{width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
 #mask{opacity:.48}
 #selection{position:absolute;outline:1.7px solid #2363fb;cursor:move;touch-action:none}
 #selection b,#selection em{border:1.6px solid #2363fb;width:9px;height:9px;border-radius:2px;position:absolute;background:white}
@@ -258,9 +258,20 @@ dialog.picker{padding:18px;width:342px;max-height:96dvh}
 .typeStyles[open] summary{margin-bottom:15px}
 .typeStyles[open] summary svg:last-child{transform:rotate(180deg)}
 .typeStyles .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-.styleSample{border-radius:8px;min-height:48px;display:flex;justify-content:center;align-items:center;border:1px solid var(--border);background:var(--shade);font-size:1.22rem}
-.styleSample canvas{max-width:100%;display:block}
+.styleSample{display:flex;justify-content:center;border:1px solid var(--border);border-radius:8px;background:#e2e8f7}
+.styleSample canvas{display:block;width:min(100%,280px);height:auto}
 .typeStyles button{min-width:0}
+#typeStyles :is(summary,button,select,label.row),#styleName,#saveType,#modal :is(#dismiss,#ok,#cancel){min-height:44px}
+#typeStyles :is(button,select),#styleName,#modal :is(#dismiss,#ok,#cancel){min-width:44px}
+#typeStyles .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr))}
+#typeStyles .row:not(label),#modal .pair{flex-wrap:wrap}
+#typeStyles button,#modal :is(#ok,#cancel){white-space:normal;padding-inline:6px}
+#typeStyles .sub,#modal p{overflow-wrap:anywhere}
+#typeStyles :is(select,.outlined),#styleName{border-color:var(--muted)}
+#typeStyles :is(select,input):focus-visible,#styleName:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+#typeStyles button:disabled,#saveType:disabled{cursor:not-allowed;color:var(--muted);background:var(--shade);box-shadow:none}
+#typeStyles input[type=checkbox]:not(:checked){background:var(--muted)}
+@media(prefers-reduced-motion:reduce){#typeStyles *,#typeStyles input::after,#styleForm *{transition:none}}
 @media(max-width:480px){#action{max-width:calc(100% - 10px);width:max-content}#action button{padding:0 7px}#action{gap:4px}}
 /* V4 – show the actual boundary, with an independent optical centre */
 #markers .bubbleTrace{position:absolute;overflow:visible;stroke:#376bff;stroke-width:2;stroke-dasharray:6 4;fill:#467cfc20}
