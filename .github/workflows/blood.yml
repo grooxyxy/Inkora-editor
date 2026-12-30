@@ -7,6 +7,7 @@ on:
       - '.github/workflows/blood.yml'
       - 'blood/**'
       - 'tests/**'
+      - 'tools/standalone.cjs'
       - '*.js'
       - 'index.html'
       - 'inkora.css'
@@ -17,7 +18,7 @@ permissions:
   contents: read
 
 jobs:
-  preview:
+  build:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -28,9 +29,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Uji regresi JavaScript V5
+      - name: Uji regresi editor
         run: |
-          for source in *.js blood/*.js tests/blood.cjs; do node --check "$source"; done
+          for source in *.js blood/*.js tests/*.cjs; do node --check "$source"; done
           for suite in cleaner repair-v3 effects styles-export; do node "tests/$suite.cjs"; done
 
       - name: Siapkan LLVM dan linker WebAssembly
@@ -52,23 +53,35 @@ jobs:
           blood --version
           blood check .
           blood test . --engine native
+          rm -f inkora-core.wasm
           blood build inkora --release --target wasm32-unknown-unknown --emit cdylib -o inkora-core.wasm
           test -s inkora-core.wasm
+
+      - name: Uji worker, WASM dan ekspor PNG
+        run: |
+          node tests/repair-worker.cjs
+          node tests/png.cjs
 
       - name: Bandingkan piksel dan waktu proses
         run: node tests/blood.cjs blood/inkora-core.wasm | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Kemas pratinjau V6 secara terpisah
+      - name: Kemas Inkora V6
         run: |
           mkdir -p dist/blood
-          cp -R assets fonts inkora.css *.js dist/
-          cp blood/{worker.js,filter.js,inkora-core.wasm} dist/blood/
-          sed 's/<html lang="id">/<html lang="id" data-blood>/;s/V5/V6/g' index.html > dist/index.html
-          grep -q 'data-blood' dist/index.html
+          cp -R assets fonts inkora.css index.html *.js dist/
+          cp blood/*.js blood/inkora-core.wasm dist/blood/
+          node tools/standalone.cjs Inkora-V6.html
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: inkora-v6-blood
           path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: inkora-v6-offline
+          path: Inkora-V6.html
           if-no-files-found: error
           retention-days: 14
