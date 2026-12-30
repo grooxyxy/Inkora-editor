@@ -43,9 +43,9 @@ function addStroke(g){
 }
 // This function and the cleaner are self-contained so the portable file
 // can run computation in a worker without requests to third parties.
-function computeRepair({pixels,alpha,w,h,width,options:o}){
+function computeRepair({pixels,alpha,w,h,width,options:o},filter){
   const c={canvas:{width},getImageData:()=>({data:pixels}),putImageData(){}};
-  const n=makeCleaner().repair(c,{getImageData:()=>({data:alpha})},{x:0,y:0,w,h},o.repairMode,o.threshold,o.spread,o.method,o.seal);
+  const n=makeCleaner(filter).repair(c,{getImageData:()=>({data:alpha})},{x:0,y:0,w,h},o.repairMode,o.threshold,o.spread,o.method,o.seal);
   return {pixels,n}
 }
 async function harvest(g,options=config){
@@ -59,19 +59,26 @@ async function harvest(g,options=config){
   resetMask();busy=true;lastRepair=null;
   const dlg=$('waitRepair');dlg.showModal();
   let worker,url,aborted=false;
+  const blood=document.documentElement.hasAttribute('data-blood')&&location.protocol!=='file:';
   try{
     let result;
     try{
-      const code=makeCleaner.toString()+'\n'+computeRepair.toString()+'\nself.onmessage=e=>{const res=computeRepair(e.data);self.postMessage(res,[res.pixels.buffer])}';
-      url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));worker=new Worker(url);
+      if(blood){
+        worker=new Worker('blood/worker.js');
+      }else{
+        const code=makeCleaner.toString()+'\n'+computeRepair.toString()+'\nself.onmessage=e=>{const res=computeRepair(e.data);self.postMessage(res,[res.pixels.buffer])}';
+        url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));worker=new Worker(url);
+      }
       result=await new Promise((resolve,reject)=>{
-        worker.onmessage=e=>resolve(e.data);worker.onerror=reject;
+        worker.onmessage=({data})=>data.error?reject(new Error(data.error)):resolve(data);
+        worker.onerror=reject;
         dlg.oncancel=e=>{e.preventDefault();aborted=true;reject(Error('cancel'))};
         $('cancelRepair').onclick=()=>{aborted=true;reject(Error('cancel'))};
         worker.postMessage(input)
       })
     }catch(err){
       if(aborted)return;
+      if(blood)console.warn('Smart Repair kembali ke JavaScript:',err);
       await new Promise(resolve=>requestAnimationFrame(resolve));
       result=computeRepair(input)
     }

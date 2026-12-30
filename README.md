@@ -130,6 +130,14 @@ Impor halaman dibatasi hingga 43 juta piksel dan 32.767 piksel per sisi. Batas e
 | Ctrl + D, Delete | Duplikat, hapus layer |
 | Ctrl + S, Ctrl + E | Simpan proyek, ekspor PNG |
 
+## Pratinjau V6: Blood dan WebAssembly
+
+`index.html` di repo tetap memakai JavaScript V5. Workflow **Inkora V6 - Blood WASM** berjalan saat perubahan kode atau aset didorong ke GitHub, atau lewat **Actions → Run workflow** setelah workflow tersedia di cabang utama. Kompilasi berlangsung di runner Linux, bukan di HP. Workflow tidak menerbitkan GitHub Pages.
+
+Saat pengujian berhasil, buka ringkasan Actions untuk melihat median waktu proses di runner dan artefak `inkora-v6-blood`. Ekstrak artefak di folder terpisah. Untuk mencoba di komputer, jalankan `python3 -m http.server 8086 --bind 127.0.0.1` dari folder hasil ekstraksi lalu buka `http://127.0.0.1:8086/`. Gunakan alamat berbeda dari V5 agar penyimpanan browser tidak bercampur.
+
+Pratinjau hanya memindahkan filter minimum/maksimum Smart Repair ke `blood/inkora.blood`. Worker memuat `blood/inkora-core.wasm` dari situs yang sama. Saat dibuka sebagai berkas lokal atau bila pemuatan/perhitungan WASM gagal, editor memakai JavaScript. `node tests/blood.cjs blood/inkora-core.wasm` dari akar repo membandingkan hasil filter dan piksel empat simulasi Smart Repair tanpa jalur cadangan. Pengukuran ini bukan waktu interaksi penuh di Android.
+
 ## Pengembangan
 
 Untuk menjalankan versi kode sumber di komputer, dari folder hasil ekstraksi jalankan `python3 -m http.server 8000`, lalu buka `http://localhost:8000/`. Untuk memeriksa algoritma pembersih jika Node.js tersedia, jalankan `node tests/cleaner.cjs` dari akar folder.
