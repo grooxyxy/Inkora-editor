@@ -1,11 +1,13 @@
-# Inkora Studio V5
+# Inkora Studio V6
 
 Editor webtoon statis dalam bahasa Indonesia. Semua pemrosesan gambar, huruf dan naskah berjalan di browser. Aplikasi tidak mengirimkan materi yang diimpor ke server dan tidak memerlukan token, model bahasa, atau instalasi Node.js.
 
+V6 memakai Blood WebAssembly untuk membantu Smart Repair dan kompresi PNG. Buka editor di GitHub Pages atau gunakan `Inkora-V6.html` untuk bekerja tanpa koneksi. Keduanya sudah menyertakan modul WASM, jadi kamu tidak perlu memasang compiler Blood.
+
 ## Menayangkan di GitHub Pages
 
-1. Ekstrak ZIP. Untuk versi kode terpisah, buka folder `source`. Buat repositori GitHub. Untuk alamat utama, gunakan nama `username.github.io` sesuai nama akunmu. Untuk alamat proyek, gunakan nama seperti `inkora`.
-2. Unggah isi folder `source` pada cabang `main`. Pastikan `index.html` langsung berada di akar repositori, sejajar dengan `assets/`, `fonts/`, `editor.js`, `cleaner.js`, dan `inkora.css`. Pertahankan huruf besar dan kecil pada nama berkas.
+1. Gunakan repositori ini atau ekstrak ZIP `inkora-v6-blood` dari GitHub Actions. Untuk alamat utama, gunakan nama `username.github.io` sesuai nama akunmu. Untuk alamat proyek, gunakan nama seperti `inkora`.
+2. Pastikan `index.html` langsung berada di akar cabang `main`, sejajar dengan `assets/`, `fonts/`, `blood/`, semua skrip `.js` dan `inkora.css`. Sertakan `blood/inkora-core.wasm`. Pertahankan huruf besar dan kecil pada nama berkas.
 3. Buka **Settings → Pages → Build and deployment**. Pilih **Deploy from a branch**, cabang **main**, folder **/(root)**, lalu **Save**.
 4. Setelah proses publikasi selesai, gunakan alamat yang muncul di Pages. Untuk contoh repositori proyek di atas, alamatnya `https://username.github.io/inkora/`.
 
@@ -15,11 +17,19 @@ Jangan sertakan halaman komik pribadi, berkas proyek, naskah, atau font berlisen
 
 Dokumentasi [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
 
-## Memperbarui dari V1 hingga V4
+## Memperbarui dari V1 hingga V5
 
-Unduh proyek lama dalam format .inkora untuk cadangan. Unggah versi mandiri sebagai index.html atau perbarui semua berkas dari ZIP. Jangan mencampur skrip lama dengan skrip baru. Gunakan alamat situs yang sama supaya penyimpanan lokal tetap dapat diakses. Versi ini bisa membuka proyek V1 hingga V4. Simpan salinan proyek terpisah jika ingin mempertahankan versi lama.
+Simpan proyek lama dalam format `.inkora` untuk cadangan. Unggah versi mandiri sebagai `index.html` atau perbarui semua berkas dari ZIP. Jangan mencampur skrip lama dengan skrip baru. Gunakan alamat situs yang sama supaya penyimpanan lokal tetap dapat diakses. V6 tetap membaca berkas `.inkora` lama.
 
-## Warp dan Bersih di V5
+## Impor dan ekspor di V6
+
+- Inkora menyimpan PNG, JPEG dan WebP statis yang dikenali sebagai `Blob` tanpa mengubahnya dulu menjadi Base64. Berkas proyek `.inkora` tetap menyertakan gambar agar bisa dibuka di perangkat lain.
+- Jika latar PNG asli belum diubah, **Latar tanpa layer teks** memakai berkas asli. **PNG** juga memakainya jika tidak ada layer teks yang terlihat. Metadata gambar asli ikut tersimpan.
+- Untuk gambar yang dirender ulang, Inkora membandingkan hasil kompresi PNG adaptif dengan PNG bawaan browser dan memilih yang lebih kecil. Transparansi dipertahankan. Mengonversi JPEG menjadi PNG tetap bisa menghasilkan berkas yang lebih besar.
+- Jika browser mendukung pemilihan folder, pilih folder tujuan saat menyimpan. Inkora menulis ke subfolder `inkora` dan mengingat pilihan selama sesi tersebut. Di browser lain, berkas masuk ke unduhan biasa.
+- Di **Naskah**, tambahkan prefix seperti `():` untuk menghapusnya dari awal dialog saat mengisi balon. Teks naskah asli tidak berubah. Daftar prefix ikut disimpan di proyek.
+
+## Warp dan Bersih
 
 - Pilih layer → **Properti → Warp · Pemenggalan**. Pilih Otomatis, Oval, Kotak, Berlian, Piramida, Terbalik, Jam pasir atau Manual. Coba **Jumlah baris** dari 1 hingga 16 atau Otomatis. Pola menjadi panduan lebar baris, hasilnya bergantung pada panjang kata, font, ruang balon dan jeda paksa. Jika jumlah baris tidak memungkinkan, lihat jumlah aktual di bawah pratinjau.
 - **Edit baris** menyalin pemenggalan saat ini ke kolom teks. Pakai Enter untuk menentukan jeda. **Gabung baris** menyatukan baris dengan spasi dan kembali ke Otomatis. Efek distorsi V4 ada di **Efek lengkung huruf**.
@@ -39,7 +49,7 @@ Unduh proyek lama dalam format .inkora untuk cadangan. Unggah versi mandiri seba
 
 ## Mencoba Multi
 
-Tanda V5 terlihat di dekat logo, termasuk di HP. Untuk mencoba tanpa mengimpor gambar, buka menu judul proyek → **Latihan Multi V5**. Latihan menambahkan satu halaman. Pilih **Multi → Pindai** dan seret kotak mengelilingi seluruh contoh. Targetnya enam area dalam urutan baca. Pilih **Bersihkan** atau buka **Naskah** dan masukkan enam dialog berikut.
+Untuk mencoba tanpa mengimpor gambar, buka menu judul proyek → **Latihan Multi V6**. Latihan menambahkan satu halaman. Pilih **Multi → Pindai** dan seret kotak mengelilingi seluruh contoh. Targetnya enam area dalam urutan baca. Pilih **Bersihkan** atau buka **Naskah** dan masukkan enam dialog berikut.
 
 ```text
 Tiga malam kemudian...
@@ -130,13 +140,17 @@ Impor halaman dibatasi hingga 43 juta piksel dan 32.767 piksel per sisi. Batas e
 | Ctrl + D, Delete | Duplikat, hapus layer |
 | Ctrl + S, Ctrl + E | Simpan proyek, ekspor PNG |
 
-## Pratinjau V6: Blood dan WebAssembly
+## Blood dan WebAssembly
 
-`index.html` di repo tetap memakai JavaScript V5. Workflow **Inkora V6 - Blood WASM** berjalan saat perubahan kode atau aset didorong ke GitHub, atau lewat **Actions → Run workflow** setelah workflow tersedia di cabang utama. Kompilasi berlangsung di runner Linux, bukan di HP. Workflow tidak menerbitkan GitHub Pages.
+Smart Repair dan ekspor PNG memakai satu Web Worker yang memuat `blood/inkora-core.wasm` saat pertama kali diperlukan. Filter minimum/maksimum di `blood/inkora.blood` membantu memproses mask dan memilih filter tiap baris PNG. `blood/png.js` menangani pengemasan PNG dan memakai `CompressionStream` untuk DEFLATE.
 
-Saat pengujian berhasil, buka ringkasan Actions untuk melihat median waktu proses di runner dan artefak `inkora-v6-blood`. Ekstrak artefak di folder terpisah. Untuk mencoba di komputer, jalankan `python3 -m http.server 8086 --bind 127.0.0.1` dari folder hasil ekstraksi lalu buka `http://127.0.0.1:8086/`. Gunakan alamat berbeda dari V5 agar penyimpanan browser tidak bercampur.
+Operasi berikutnya memakai ulang worker dan modul. Pembatalan, kegagalan worker atau meninggalkan halaman menghentikan worker. Jika WASM tidak bisa dimuat, worker memakai JavaScript lalu mencoba memuat WASM lagi pada operasi berikutnya. Jika worker tidak tersedia, editor bisa menjalankan Smart Repair di JavaScript dan memakai ekspor PNG bawaan browser.
 
-Pratinjau hanya memindahkan filter minimum/maksimum Smart Repair ke `blood/inkora.blood`. Worker memuat `blood/inkora-core.wasm` dari situs yang sama. Saat dibuka sebagai berkas lokal atau bila pemuatan/perhitungan WASM gagal, editor memakai JavaScript. `node tests/blood.cjs blood/inkora-core.wasm` dari akar repo membandingkan hasil filter dan piksel empat simulasi Smart Repair tanpa jalur cadangan. Pengukuran ini bukan waktu interaksi penuh di Android.
+Workflow **Inkora V6 - Blood WASM** mengompilasi ulang modul di GitHub Actions, menjalankan pengujian dan membuat dua artefak: `inkora-v6-blood` untuk hosting dan `inkora-v6-offline` untuk versi satu berkas. GitHub Pages memakai berkas di cabang `main`, bukan artefak Actions.
+
+Untuk membuat versi mandiri dari modul yang ada di repo, jalankan `node tools/standalone.cjs` lalu buka `dist/Inkora-V6.html`. Versi ini menyertakan worker, WASM, font dan gambar contoh. Jika membuka `index.html` versi terpisah langsung melalui `file:`, editor menggunakan jalur cadangan. Gunakan server lokal untuk menguji versi terpisah dengan WASM.
+
+Dari akar repo, jalankan `node tests/repair-worker.cjs` untuk menguji siklus worker, cache, pembatalan dan pemulihan setelah kegagalan. `node tests/png.cjs` mendekompresi PNG dan membandingkan pikselnya dengan sumber. `node tests/blood.cjs` membandingkan hasil filter dan piksel empat simulasi Smart Repair tanpa jalur cadangan. Pengukuran ini bukan waktu interaksi penuh di Android.
 
 ## Pengembangan
 

@@ -48,6 +48,53 @@ function computeRepair({pixels,alpha,w,h,width,options:o},filter){
   const n=makeCleaner(filter).repair(c,{getImageData:()=>({data:alpha})},{x:0,y:0,w,h},o.repairMode,o.threshold,o.spread,o.method,o.seal);
   return {pixels,n}
 }
+let bloodWorker=null;
+function stopBloodWorker(){
+  bloodWorker?.terminate();
+  bloodWorker=null
+}
+async function runRaster(input,dialog){
+  const embedded=$('bloodWorkerSource');
+  const blood=embedded||location.protocol!=='file:';
+  if(!blood&&input.bitmap)return null;
+  const button=$('cancelRepair');
+  let worker,url,cancel,aborted=false;
+  try{
+    if(blood){
+      if(!bloodWorker){
+        if(embedded)url=URL.createObjectURL(new Blob([embedded.textContent],{type:'text/javascript'}));
+        bloodWorker=new Worker(url||'blood/worker.js');
+        window.addEventListener('pagehide',stopBloodWorker,{once:true})
+      }
+      worker=bloodWorker;
+    }else{
+      const code=makeCleaner.toString()+'\n'+computeRepair.toString()+'\nself.onmessage=e=>{const res=computeRepair(e.data);self.postMessage(res,[res.pixels.buffer])}';
+      url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));worker=new Worker(url);
+    }
+    return await new Promise((resolve,reject)=>{
+      worker.onmessage=({data})=>data.error?reject(new Error(data.error)):resolve(data);
+      worker.onerror=worker.onmessageerror=reject;
+      cancel=()=>{aborted=true;reject(Error('cancel'))};
+      dialog.oncancel=event=>{event.preventDefault();cancel()};
+      button.onclick=cancel;
+      if(blood)window.addEventListener('pagehide',cancel);
+      worker.postMessage(input,input.bitmap?[input.bitmap]:[])
+    })
+  }catch(error){
+    if(blood)stopBloodWorker();
+    if(aborted)return;
+    if(input.bitmap){console.warn('Memakai PNG bawaan browser:',error);return null}
+    if(blood)console.warn('Smart Repair kembali ke JavaScript:',error);
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    if(!aborted)return computeRepair(input)
+  }finally{
+    if(worker)worker.onmessage=worker.onerror=worker.onmessageerror=null;
+    if(blood&&cancel)window.removeEventListener('pagehide',cancel);
+    if(!blood)worker?.terminate();
+    if(url)URL.revokeObjectURL(url);
+    dialog.oncancel=null;button.onclick=null
+  }
+}
 async function harvest(g,options=config){
   if(busy)return;
   const margin=100;
@@ -57,38 +104,16 @@ async function harvest(g,options=config){
   const before=ctx.getImageData(x,y,w,h);
   const input={w,h,width:page.w,pixels:before.data.slice(),alpha:mc.getImageData(x,y,w,h).data,options:{...options}};
   resetMask();busy=true;lastRepair=null;
-  const dlg=$('waitRepair');dlg.showModal();
-  let worker,url,aborted=false;
-  const blood=document.documentElement.hasAttribute('data-blood')&&location.protocol!=='file:';
+  const dlg=$('waitRepair');$('rasterStatus').textContent='Memulihkan latar…';dlg.showModal();
   try{
-    let result;
-    try{
-      if(blood){
-        worker=new Worker('blood/worker.js');
-      }else{
-        const code=makeCleaner.toString()+'\n'+computeRepair.toString()+'\nself.onmessage=e=>{const res=computeRepair(e.data);self.postMessage(res,[res.pixels.buffer])}';
-        url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));worker=new Worker(url);
-      }
-      result=await new Promise((resolve,reject)=>{
-        worker.onmessage=({data})=>data.error?reject(new Error(data.error)):resolve(data);
-        worker.onerror=reject;
-        dlg.oncancel=e=>{e.preventDefault();aborted=true;reject(Error('cancel'))};
-        $('cancelRepair').onclick=()=>{aborted=true;reject(Error('cancel'))};
-        worker.postMessage(input)
-      })
-    }catch(err){
-      if(aborted)return;
-      if(blood)console.warn('Smart Repair kembali ke JavaScript:',err);
-      await new Promise(resolve=>requestAnimationFrame(resolve));
-      result=computeRepair(input)
-    }
+    const result=await runRaster(input,dlg);
+    if(!result)return;
     if(!result.n){toast(tool==='bubble'?'Tidak ada teks yang dapat dipulihkan.':'Tidak ada area terdeteksi. Coba mode Seluruh sapuan.');return}
     remember();ctx.putImageData(new ImageData(result.pixels,w,h),x,y);changedRaster();saveSoon();
     lastRepair={before,x,y,src:page.src}
   }catch(err){toast('Pemulihan gagal. Perkecil seleksi dan coba lagi.');console.error(err)}
   finally{
-    worker?.terminate();if(url)URL.revokeObjectURL(url);
-    dlg.close();dlg.oncancel=null;$('cancelRepair').onclick=null;
+    dlg.close();
     busy=false;showActions()
   }
 }
