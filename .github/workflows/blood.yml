@@ -1,0 +1,74 @@
+name: Inkora V6 - Blood WASM
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/blood.yml'
+      - 'blood/**'
+      - 'tests/**'
+      - '*.js'
+      - 'index.html'
+      - 'inkora.css'
+      - 'assets/**'
+      - 'fonts/**'
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Uji regresi JavaScript V5
+        run: |
+          for source in *.js blood/*.js tests/blood.cjs; do node --check "$source"; done
+          for suite in cleaner repair-v3 effects styles-export; do node "tests/$suite.cjs"; done
+
+      - name: Siapkan LLVM dan linker WebAssembly
+        uses: anomalyco/blood/.github/actions/install-clang-23@c3b7430d145ebedb7248e0b92a86780d14c8c211
+        with:
+          packages: clang-23 lld-23
+
+      - name: Siapkan Blood di runner
+        uses: anomalyco/blood/.github/actions/setup-blood@c3b7430d145ebedb7248e0b92a86780d14c8c211
+        with:
+          version: '0.0.28'
+
+      - name: Uji Blood dan kompilasi filter
+        working-directory: blood
+        env:
+          BLOOD_CC: /usr/bin/clang-23
+          BLOOD_WASM_LD: /usr/bin/wasm-ld-23
+        run: |
+          blood --version
+          blood check .
+          blood test . --engine native
+          blood build inkora --release --target wasm32-unknown-unknown --emit cdylib -o inkora-core.wasm
+          test -s inkora-core.wasm
+
+      - name: Bandingkan piksel dan waktu proses
+        run: node tests/blood.cjs blood/inkora-core.wasm | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Kemas pratinjau V6 secara terpisah
+        run: |
+          mkdir -p dist/blood
+          cp -R assets fonts inkora.css *.js dist/
+          cp blood/{worker.js,filter.js,inkora-core.wasm} dist/blood/
+          sed 's/<html lang="id">/<html lang="id" data-blood>/;s/V5/V6/g' index.html > dist/index.html
+          grep -q 'data-blood' dist/index.html
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: inkora-v6-blood
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
