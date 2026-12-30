@@ -21,6 +21,8 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      pixels: ${{ steps.pixels.outputs.wasm }}
     defaults:
       run:
         shell: bash
@@ -100,3 +102,29 @@ jobs:
           path: Inkora-V6.html
           if-no-files-found: error
           retention-days: 14
+
+      - name: Cocokkan modul dengan build yang sudah lulus
+        id: pixels
+        run: |
+          test "$(git hash-object blood/inkora-pixels.wasm)" = fb8436315ccbf9d4a8adb24bbde77191484dccff
+          echo "wasm=$(base64 -w0 blood/inkora-pixels.wasm)" >> "$GITHUB_OUTPUT"
+
+  publish-pixels-once:
+    needs: build
+    if: github.event_name == 'push' && github.repository == 'grooxyxy/Inkora-editor' && github.ref == 'refs/heads/inkora-v6-blood' && github.actor == 'grooxyxy' && github.event.before == 'bee5939f7aae594a8a0d3fa51bec18103bcfc410'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      contents: write
+    steps:
+      - name: Tambahkan hanya WASM yang sudah diverifikasi ke cabang uji
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WASM: ${{ needs.build.outputs.pixels }}
+        shell: bash
+        run: |
+          test "$(printf '%s' "$WASM" | base64 -d | git hash-object --stdin)" = fb8436315ccbf9d4a8adb24bbde77191484dccff
+          test "$(gh api repos/grooxyxy/Inkora-editor/git/ref/heads/inkora-v6-blood --jq .object.sha)" = "$GITHUB_SHA"
+          gh api --method PUT repos/grooxyxy/Inkora-editor/contents/blood/inkora-pixels.wasm \
+            -f branch=inkora-v6-blood -f message='Sertakan WASM hasil kompilasi Blood untuk Pages' -f content="$WASM" \
+            --jq '[.content.sha,.commit.sha]'
