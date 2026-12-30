@@ -86,9 +86,9 @@ function filteredRows(context,channels,extrema){
   const previous=new Uint8Array(length),packed=new Uint8Array(length);
   let top=0;
   return new ReadableStream({
-    pull(controller){
+    async pull(controller){
       const rows=Math.min(capacity,height-top);
-      const pixels=context.getImageData(0,top,width,rows).data;
+      const pixels=context.read?await context.read(top,rows):context.getImageData(0,top,width,rows).data;
       for(let index=0;index<rows;index++){
         const start=index*width*4;
         const row=channels===4?pixels.subarray(start,start+length):packed;
@@ -108,7 +108,7 @@ function filteredRows(context,channels,extrema){
 }
 
 async function encodePng(context,extrema,limit=Infinity){
-  const {width,height}=context.canvas,channels=pngChannels(context);
+  const {width,height}=context.canvas,channels=context.channels||pngChannels(context);
   const header=new Uint8Array(13),view=new DataView(header.buffer);
   view.setUint32(0,width);view.setUint32(4,height);
   header[8]=8;header[9]=channels===4?6:2;
@@ -127,6 +127,29 @@ async function encodePng(context,extrema,limit=Infinity){
   return new Blob(parts,{type:'image/png'})
 }
 
+async function encodeBands({width,height,step,channels},request,extrema){
+  let start=0,band;
+  async function read(top,rows){
+    const stride=width*4;
+    let output,offset=0;
+    while(rows>0){
+      if(!band||top>=start+step){
+        start=top;
+        const length=Math.min(step,height-start);
+        band=await request(start,length);
+        if(band.length!==length*stride)throw Error('Ukuran potongan PNG tidak sesuai.')
+      }
+      const count=Math.min(rows,start+step-top),first=(top-start)*stride;
+      const pixels=band.subarray(first,first+count*stride);
+      if(!offset&&count===rows)return pixels;
+      output??=new Uint8Array(rows*stride);
+      output.set(pixels,offset);offset+=pixels.length;top+=count;rows-=count
+    }
+    return output
+  }
+  return encodePng({canvas:{width,height},channels,read},extrema)
+}
+
 async function renderPng(bitmap,extrema){
   const {width,height}=bitmap;
   const canvas=new OffscreenCanvas(width,height);
@@ -141,4 +164,4 @@ async function renderPng(bitmap,extrema){
   }
 }
 
-if(typeof module!=='undefined')module.exports={encodePng};
+if(typeof module!=='undefined')module.exports={encodePng,encodeBands};
