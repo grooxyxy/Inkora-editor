@@ -6,11 +6,14 @@ const start=new Function('localStorage','document','capture',`
   ${read('multi.js')}
   ${read('typeset.js')}
   ${read('styles.js')}
+  ${read('images.js')}
   ${cut('const clamp=', 'const uid=')}
   ${cut('const presets=', 'const fresh=')}
   ${cut('function safeName(', "$('export').onclick")}
-  const page={w:100,h:50},doc={title:'Proyek 2.5',pages:[{},page],at:1,fonts:[]};
-  const busy=false,base={},ink={},toast=message=>{throw Error(message)};
+  const page={w:100,h:50,layers:[]},doc={title:'Proyek 2.5',pages:[{},page],at:1,fonts:[]};
+  const base=document.createElement('canvas'),ink=base,location={protocol:'file:'};
+  let busy=false;
+  const toast=message=>{throw Error(message)};
   download=capture;
   return {defaults,defaultStyle,readBook,bookKey,legacyBookKey,page,fileBase,exportImage,downloadProject};
 `);
@@ -37,7 +40,7 @@ assert.equal(open().defaultStyle('dialog'),null,'Deleting the last preset must n
 (async()=>{
   app.page.name=app.fileBase('Bab.04 halaman 02.JPEG');
   for(const format of ['png','jpeg','webp','text','bg'])await app.exportImage(format);
-  app.downloadProject();
+  await app.downloadProject();
   assert.deepEqual(files,['Bab.04 halaman 02.png','Bab.04 halaman 02.jpg','Bab.04 halaman 02.webp',
     'Bab.04 halaman 02-teks.png','Bab.04 halaman 02-latar.png','Proyek 2.5.inkora']);
   console.log('OK: style migration, deletion, page and project filenames');
