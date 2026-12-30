@@ -1,0 +1,55 @@
+namespace inkora
+
+priv fn scan_lines(
+    source: [f32], mut target: [f32], mut queue: [u64],
+    length: u64, lines: u64, step: u64, stride: u64, radius: u64, maximum: bool,
+) {
+    for line in 0..lines {
+        let base = line * stride
+        let head = 0u64
+        let tail = 0u64
+        let cursor = 0u64
+        for column in 0..length {
+            while cursor < length && cursor <= column + radius {
+                let value = source[base + cursor * step]
+                while tail > head {
+                    let previous = source[base + queue[tail - 1] * step]
+                    if maximum && previous > value { break }
+                    if !maximum && previous < value { break }
+                    tail -= 1
+                }
+                queue[tail] = cursor
+                tail += 1
+                cursor += 1
+            }
+            while queue[head] + radius < column { head += 1 }
+            target[base + column * step] = source[base + queue[head] * step]
+        }
+    }
+}
+
+@export("inkora_extrema")
+pub fn extrema(
+    mut pixels: [f32], mut scratch: [f32], mut queue: [u64],
+    width: u32, height: u32, radius: u32, maximum: bool,
+) -> u32 {
+    let cols = width.to_u64()
+    let rows = height.to_u64()
+    let count = cols * rows
+    if count == 0 || pixels.len() != count || scratch.len() != count { return 0 }
+    if queue.len() < cols || queue.len() < rows { return 0 }
+    scan_lines(pixels, mut scratch, mut queue, cols, rows, 1, cols, radius.to_u64(), maximum)
+    scan_lines(scratch, mut pixels, mut queue, rows, cols, cols, 1, radius.to_u64(), maximum)
+    1
+}
+
+test "dilation and erosion clip windows at both edges" {
+    let pixels: [f32; 6] = [1.0, 4.0, 7.0, 2.0, 3.0, 6.0]
+    let scratch: [f32; 6] = [0.0; 6]
+    let queue: [u64; 3] = [0; 3]
+    assert extrema(mut pixels, mut scratch, mut queue, 3, 2, 1, true) == 1
+    assert pixels[0] == 4.0 && pixels[1] == 7.0 && pixels[5] == 7.0
+    assert extrema(mut pixels, mut scratch, mut queue, 3, 2, 1, false) == 1
+    assert pixels[1] == 4.0 && pixels[2] == 7.0 && pixels[3] == 4.0
+    assert extrema(mut pixels, mut scratch, mut queue, 2, 2, 1, true) == 0
+}
