@@ -56,20 +56,35 @@ jobs:
           rm -f inkora-core.wasm
           blood build inkora --release --target wasm32-unknown-unknown --emit cdylib -o inkora-core.wasm
           test -s inkora-core.wasm
+          cd pixels
+          blood check .
+          rm -f ../inkora-pixels.wasm
+          blood build pixels --release --target wasm32-unknown-unknown --emit cdylib -o ../inkora-pixels.wasm
+          test -s ../inkora-pixels.wasm
+          git hash-object ../inkora-pixels.wasm
 
       - name: Uji worker, WASM dan ekspor PNG
         run: |
           node tests/repair-worker.cjs
           node tests/png.cjs
+          node tests/pixels.cjs
 
       - name: Bandingkan piksel dan waktu proses
         run: node tests/blood.cjs blood/inkora-core.wasm | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Simpan modul piksel untuk GitHub Pages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: inkora-pixels-wasm
+          path: blood/inkora-pixels.wasm
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Kemas Inkora V6
         run: |
           mkdir -p dist/blood
           cp -R assets fonts inkora.css index.html *.js dist/
-          cp blood/*.js blood/inkora-core.wasm dist/blood/
+          cp blood/*.js blood/*.wasm dist/blood/
           node tools/standalone.cjs Inkora-V6.html
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
