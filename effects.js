@@ -78,9 +78,11 @@ const Warp=(()=>{
         profiles[2*i]=shift*h/H;profiles[2*i+1]=1/stretch
       }
     }
+    const bounds=typeof PixelOps!=='undefined'&&PixelOps.warp(data,pixels,[a,b,f,d,e,k,g,m,j,sw,sh,w,hh,left,top,width,height,fctr],profiles);
     let x0=w,x1=-1,y0=hh,y1=-1;
+    if(bounds){[x0,y0,x1,y1]=bounds;x1--;y1--}
     // Backward mapping + premultiplied bilinear sampling avoids triangle seams.
-    for(let y=0;y<hh;y++){
+    else for(let y=0;y<hh;y++){
       const yy=top+(y+.5)*height/hh;
       for(let x=0;x<w;x++){
         const xx=left+(x+.5)*width/w,z=g*xx+m*yy+j;

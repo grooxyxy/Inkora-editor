@@ -51,14 +51,15 @@ const Balloons=(()=>{
     const skip=Math.max(1,Math.ceil(path.length/460));
     return path.filter((_,i)=>i%skip===0).map(([x,y])=>[ox+x*step,oy+y*step])
   }
-  function analyse(ctx,px,py,tol=32){
-    const W=ctx.canvas.width,H=ctx.canvas.height;
+  function windowAt(W,H,py){
     const step=Math.max(1,Math.ceil(W/820)),w=Math.floor(W/step),h=Math.min(Math.floor(H/step),1800);
-    const oy=clamp(Math.round(py-h*step/2),0,H-h*step),n=w*h;
-    const L=new Uint8Array(n),blue=new Uint8Array(n),paper=new Uint8Array(n),shade=new Uint8Array(n);
-    // Read in strips to keep peak memory independent of long page height.
-    for(let v=0;v<h;v+=48){
-      const m=Math.min(48,h-v),d=ctx.getImageData(0,oy+v*step,w*step,m*step).data;
+    const oy=clamp(Math.round(py-h*step/2),0,H-h*step);
+    return {step,w,h,oy,batch:Math.max(1,Math.min(256,Math.floor(524288/(w*step*step))))}
+  }
+  function planes(count){
+    return {L:new Uint8Array(count),blue:new Uint8Array(count),paper:new Uint8Array(count),shade:new Uint8Array(count)}
+  }
+  function sample({L,blue,paper,shade},{step,w},v,m,d){
       for(let j=0;j<m;j++)for(let i=0;i<w;i++){
         let min=255,r=0,g=0,b=0;
         for(let y=0;y<step;y++)for(let x=0;x<step;x++){
@@ -70,27 +71,53 @@ const Balloons=(()=>{
         L[p]=min;paper[p]=Math.min(r,g,b)>231*s?1:0;shade[p]=(r+g*2+b)/(4*s);
         blue[p]=b-r>31*s&&g-r>12*s&&b>105*s&&g>47*s?1:0
       }
+  }
+  function bind(ctx,box,contains,step,cleanable){
+    return {...box,auto:true,contains,inkMask:emit=>{if(cleanable)clean(ctx,box,contains,step,box,emit)},apply:()=>cleanable?clean(ctx,box,contains,step):0}
+  }
+  function unpack(ctx,{box,ox,ot,step,cols,rows,bits,cleanable}){
+    return bind(ctx,box,(horizontal,vertical)=>{
+      const col=Math.floor((horizontal-ox)/step),row=Math.floor((vertical-ot)/step),index=row*cols+col;
+      return col>=0&&row>=0&&col<cols&&row<rows&&!!(bits[index>>3]&(1<<(index&7)))
+    },step,cleanable)
+  }
+  function analyse(ctx,px,py,tol=32,provided){
+    const W=ctx.canvas.width,H=ctx.canvas.height,area=windowAt(W,H,py);
+    const {step,w,h,oy,batch}=area,n=w*h,fields=provided||planes(n);
+    const {L,blue,paper,shade}=fields;
+    if(!provided)for(let pos=0;pos<h;pos+=batch){
+      const count=Math.min(batch,h-pos);
+      sample(fields,area,pos,count,ctx.getImageData(0,oy+pos*step,w*step,count*step).data)
     }
-    const all=[],q=new Int32Array(n);
+    const all=[];
     function components(sys,seal){
       let cutoff=clamp(210-tol,120,206);
       const tag=new Uint8Array(n);
       for(let i=0;i<n;i++)tag[i]=sys?blue[i]:+(L[i]>=cutoff&&(!seal||L[i-1]>=cutoff&&L[i+1]>=cutoff&&L[i-w]>=cutoff&&L[i+w]>=cutoff));
+      const groupsFound=typeof PixelOps!=='undefined'&&PixelOps.components(tag,w);
+      const q=groupsFound?groupsFound.queue:new Int32Array(n);
       let tail=0;
       function visit(p){if(tag[p]){tag[p]=0;q[tail++]=p}}
-      for(let i=0;i<n;i++){
-        if(!tag[i])continue;
-        let x0=w,y0=h,x1=0,y1=0;tail=0;visit(i);
-        for(let k=0;k<tail;k++){
-          const p=q[k],x=p%w,y=p/w|0;
-          x0=Math.min(x,x0);x1=Math.max(x,x1);y0=Math.min(y,y0);y1=Math.max(y,y1);
-          if(x)visit(p-1);if(x<w-1)visit(p+1);if(y)visit(p-w);if(y<h-1)visit(p+w)
+      const count=groupsFound?groupsFound.records.length/6:n;
+      for(let index=0;index<count;index++){
+        let i=index,x0=w,y0=h,x1=0,y1=0,offset=0;
+        if(groupsFound){
+          [offset,tail,x0,y0,x1,y1]=groupsFound.records.subarray(index*6,index*6+6);
+          i=q[offset];tail-=offset
+        }else{
+          if(!tag[i])continue;
+          tail=0;visit(i);
+          for(let k=0;k<tail;k++){
+            const p=q[k],x=p%w,y=p/w|0;
+            x0=Math.min(x,x0);x1=Math.max(x,x1);y0=Math.min(y,y0);y1=Math.max(y,y1);
+            if(x)visit(p-1);if(x<w-1)visit(p+1);if(y)visit(p-w);if(y<h-1)visit(p+w)
+          }
         }
         const a=x1-x0+1,b=y1-y0+1;
         if(x0<1||y0<1||x1>=w-1||y1>=h-1||a<14||b<12||tail<155||tail<a*b*.24||a/b>8||b/a>6)continue;
         if(sys&&(tail<.32*a*b||a<b*.65||a<38))continue;
         const stride=a+2,mask=new Uint8Array(stride*(b+2));
-        for(let k=0;k<tail;k++){const p=q[k];mask[((p/w|0)-y0+1)*stride+p%w-x0+1]=1}
+        for(let k=0;k<tail;k++){const p=q[offset+k];mask[((p/w|0)-y0+1)*stride+p%w-x0+1]=1}
         // Clockwise boundary walk. Counters, letters and artwork inside the
         // outline are deliberately ignored, even on a translucent bubble.
         const contour=[],X=[1,0,-1,0],Y=[0,1,0,-1],right=[0,-1,-stride-1,-stride];
@@ -208,7 +235,13 @@ const Balloons=(()=>{
           if(all.some(v=>v.contains(box.x,box.y)&&v.w*v.h>box.w*box.h*1.8))continue;
           if(!sys)refine(box,contains,step,rect);
           const outline=sys?null:boundary(contour,g,ox,ot,step);
-          const item={...box,outline,auto:true,contains,inkMask:emit=>{if(!sys||inscribed)clean(ctx,box,contains,step,box,emit)},apply:()=>sys&&!inscribed?0:clean(ctx,box,contains,step)};
+          const cleanable=!sys||inscribed;
+          const item=bind(ctx,{...box,outline},contains,step,cleanable);
+          if(provided)item.pack=()=>{
+            const bits=new Uint8Array(Math.ceil(a*b/8));
+            for(let index=0;index<a*b;index++)if(contains(ox+(index%a)*step,ot+Math.floor(index/a)*step))bits[index>>3]|=1<<(index&7);
+            return {box:{...box,outline},ox,ot,step,cols:a,rows:b,bits,cleanable}
+          };
           all.push(item)
         }
       }
@@ -339,12 +372,19 @@ const Balloons=(()=>{
     }
     ctx.putImageData(im,x,y)
   }
-  function scan(ctx,box,tol){
+  function windows(ctx,box){
     const step=Math.max(1,Math.ceil(ctx.canvas.width/820)),height=Math.min(ctx.canvas.height,step*1800),top=box.y-box.h/2,bottom=top+box.h;
-    const found=[];
+    const centers=[];
     for(let y=top;y<bottom;y+=Math.max(1,height*.6)){
-      const a=analyse(ctx,box.x,Math.min(y+height*.3,(y+bottom)/2),tol);
-      for(const b of a.all){
+      const center=Math.min(y+height*.3,(y+bottom)/2);
+      centers.push(center);
+      const area=windowAt(ctx.canvas.width,ctx.canvas.height,center);
+      if(area.oy+area.h*step>=bottom-1)break
+    }
+    return centers
+  }
+  function collect(ctx,box,found,items){
+      for(const b of items){
         if(Math.abs(b.x-box.x)>box.w/2||Math.abs(b.y-box.y)>box.h/2||b.w*b.h<ctx.canvas.width**2*.0012)continue;
         // Reflections and gaps between hair strands can have a radiating
         // edge. Skip thin slivers during bulk scans, but allow a direct tap.
@@ -352,10 +392,55 @@ const Balloons=(()=>{
           (b.w>3*b.h&&b.h<ctx.canvas.width*.045)))continue;
         if(!found.some(v=>Math.hypot(b.x-v.x,b.y-v.y)<Math.min(b.w,b.h)*.22))found.push(b)
       }
-      if(a.oy+a.height>=bottom-1)break
-    }
+  }
+  function unique(found){
     return found.filter(b=>!found.some(v=>v!==b&&v.w*v.h>1.8*b.w*b.h&&v.contains(b.x,b.y)))
   }
-  return {find,scan,analyse,reset(){cache=null}}
+  function scan(ctx,box,tol){
+    const found=[];
+    for(const center of windows(ctx,box))collect(ctx,box,found,analyse(ctx,box.x,center,tol).all);
+    return unique(found)
+  }
+  async function detect({width,height,center,seed,tol},read){
+    const area=windowAt(width,height,center),{step,w,h,oy,batch}=area;
+    const fields=planes(w*h);
+    for(let pos=0;pos<h;pos+=batch){
+      const count=Math.min(batch,h-pos);
+      sample(fields,area,pos,count,await read(oy+pos*step,count*step))
+    }
+    const result=analyse({canvas:{width,height}},seed,center,tol,fields);
+    if(seed!=null&&!result.has(seed,center))result.seal();
+    cache=null;
+    return result.all.map(item=>item.pack())
+  }
+  let recent;
+  async function select(ctx,box,tol,scanAll=false){
+    const {width,height}=ctx.canvas;
+    if(!scanAll&&recent?.ctx===ctx&&recent.tol===tol){
+      const hit=recent.items.find(item=>item.contains(box.x,box.y));
+      if(hit)return hit
+    }
+    if(busy)return;
+    busy=true;
+    const dialog=$('waitRepair'),status=$('rasterStatus'),found=[];
+    const centers=scanAll?windows(ctx,box):[box.y];
+    const timer=setTimeout(()=>dialog.showModal(),180);
+    try{
+      for(const [index,center] of centers.entries()){
+        status.textContent=scanAll?'Memindai balon · '+(index+1)+'/'+centers.length:'Membaca balon…';
+        const {step,w}=windowAt(width,height,center);
+        const detect={width,height,center,seed:scanAll?null:box.x,tol};
+        const response=await runRaster({detect},dialog,(top,rows)=>ctx.getImageData(0,top,w*step,rows).data);
+        if(response===undefined)return;
+        if(response===null)return scanAll?scan(ctx,box,tol):find(ctx,box.x,box.y,tol)||null;
+        const items=response.items.map(item=>unpack(ctx,item));
+        recent={ctx,tol,items};
+        if(!scanAll)return items.find(item=>item.contains(box.x,box.y))||null;
+        collect(ctx,box,found,items)
+      }
+      return unique(found)
+    }finally{clearTimeout(timer);dialog.close();busy=false}
+  }
+  return {find,scan,analyse,select,detect,unpack,reset(){cache=null;recent=null}}
 })();
 if(typeof module!=='undefined')module.exports=Balloons;

@@ -1,0 +1,4 @@
+Package {
+    name: "pixels"
+    ffi: Ffi { symbols: ["inkora_bounds", "inkora_components", "inkora_warp"] }
+}

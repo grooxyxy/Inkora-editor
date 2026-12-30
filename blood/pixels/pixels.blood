@@ -1,0 +1,158 @@
+namespace pixels
+
+@export("inkora_bounds")
+pub fn bounds(before: [u32], after: [u32], mut rect: [u32], width: u32) -> u32 {
+    let cols = width.to_u64()
+    if cols == 0 || rect.len() != 4 || before.len() != after.len() || before.len() % cols != 0 { return 0 }
+    let rows = before.len() / cols
+    let left = cols
+    let right = 0u64
+    let top = rows
+    let bottom = 0u64
+    for row in 0..rows {
+        let start = row * cols
+        let first = 0u64
+        while first < cols && before[start + first] == after[start + first] { first += 1 }
+        if first == cols { continue }
+        let last = cols
+        while last > first && before[start + last - 1] == after[start + last - 1] { last -= 1 }
+        if left > first { left = first }
+        if right < last { right = last }
+        if top > row { top = row }
+        bottom = row + 1
+    }
+    rect[0] = left.to_u32()
+    rect[1] = top.to_u32()
+    rect[2] = right.to_u32()
+    rect[3] = bottom.to_u32()
+    1
+}
+
+@export("inkora_components")
+pub fn components(mut tags: [u8], mut queue: [u32], mut groups: [u32], width: u32) -> u32 {
+    let cols = width.to_u64()
+    let count = tags.len()
+    if cols == 0 || count % cols != 0 || queue.len() != count || groups.len() < (count / 155) * 6 { return 0 }
+    let rows = count / cols
+    let used = 0u64
+    let write = 0u64
+    for seed in 0..count {
+        if tags[seed] == 0 { continue }
+        let head = used
+        let tail = used + 1
+        tags[seed] = 0
+        queue[head] = seed.to_u32()
+        let left = cols
+        let right = 0u64
+        let top = rows
+        let bottom = 0u64
+        while head < tail {
+            let pos = queue[head].to_u64()
+            head += 1
+            let col = pos % cols
+            let row = pos / cols
+            if left > col { left = col }
+            if right < col { right = col }
+            if top > row { top = row }
+            if bottom < row { bottom = row }
+            for side in 0..4u64 {
+                let next = pos
+                if side == 0 && col > 0 { next -= 1 }
+                if side == 1 && col + 1 < cols { next += 1 }
+                if side == 2 && row > 0 { next -= cols }
+                if side == 3 && row + 1 < rows { next += cols }
+                if tags[next] != 0 {
+                    tags[next] = 0
+                    queue[tail] = next.to_u32()
+                    tail += 1
+                }
+            }
+        }
+        if tail - used < 155 || left == 0 || top == 0 || right + 1 == cols || bottom + 1 == rows { continue }
+        groups[write] = used.to_u32()
+        groups[write + 1] = tail.to_u32()
+        groups[write + 2] = left.to_u32()
+        groups[write + 3] = top.to_u32()
+        groups[write + 4] = right.to_u32()
+        groups[write + 5] = bottom.to_u32()
+        write += 6
+        used = tail
+    }
+    write.to_u32() + 1
+}
+
+priv fn byte_value(value: f64) -> u8 {
+    if value >= 255.0 { return 255 }
+    let whole = value.to_u64()
+    let fraction = value - whole.to_f64()
+    if fraction > 0.5 || (fraction == 0.5 && whole % 2 == 1) { return whole.to_u8() + 1 }
+    whole.to_u8()
+}
+
+@export("inkora_warp")
+pub fn warp(source: [u8], mut target: [u8], params: [f64], profile: [f32], mut rect: [u32]) -> u32 {
+    if params.len() != 18 || rect.len() != 4 { return 0 }
+    let cols = params[9].to_u64()
+    let rows = params[10].to_u64()
+    let dest_cols = params[11].to_u64()
+    let dest_rows = params[12].to_u64()
+    if cols < 2 || rows < 2 || cols > 8000 || rows > 8000 || dest_cols > 8000 || dest_rows > 8000 { return 0 }
+    if source.len() != cols * rows * 4 || target.len() != dest_cols * dest_rows * 4 { return 0 }
+    let curved = params[17] != 1.0
+    if curved && (profile.len() < 4 || profile.len() % 2 != 0) { return 0 }
+    let left = dest_cols
+    let right = 0u64
+    let top = dest_rows
+    let bottom = 0u64
+    for row in 0..dest_rows {
+        let screen_y = params[14] + (row.to_f64() + 0.5) * params[16] / params[12]
+        for col in 0..dest_cols {
+            let screen_x = params[13] + (col.to_f64() + 0.5) * params[15] / params[11]
+            let divisor = params[6] * screen_x + params[7] * screen_y + params[8]
+            if divisor == 0.0 { continue }
+            let unit = (params[0] * screen_x + params[1] * screen_y + params[2]) / divisor
+            let horizontal = unit * params[9] - 0.5
+            if !(horizontal >= 0.0 && horizontal < params[9] - 1.0) { continue }
+            let level = (params[3] * screen_x + params[4] * screen_y + params[5]) / divisor
+            if curved {
+                let sample = unit * (profile.len().to_f64() * 0.5 - 1.0)
+                let index = sample.to_u64() * 2
+                let blend = sample - sample.to_u64().to_f64()
+                let shift = profile[index].to_f64() * (1.0 - blend) + profile[index + 2].to_f64() * blend
+                let ratio = profile[index + 1].to_f64() * (1.0 - blend) + profile[index + 3].to_f64() * blend
+                level = 0.5 + ((level - 0.5) * params[17] - shift) * ratio
+            }
+            let vertical = level * params[10] - 0.5
+            if !(vertical >= 0.0 && vertical < params[10] - 1.0) { continue }
+            let pixel = 4 * (vertical.to_u64() * cols + horizontal.to_u64())
+            let below = pixel + cols * 4
+            let offset_x = horizontal - horizontal.to_u64().to_f64()
+            let offset_y = vertical - vertical.to_u64().to_f64()
+            let upper_left = (1.0 - offset_x) * (1.0 - offset_y) * source[pixel + 3].to_f64()
+            let upper_right = offset_x * (1.0 - offset_y) * source[pixel + 7].to_f64()
+            let lower_left = (1.0 - offset_x) * offset_y * source[below + 3].to_f64()
+            let lower_right = offset_x * offset_y * source[below + 7].to_f64()
+            let alpha = upper_left + upper_right + lower_left + lower_right
+            if alpha < 0.5 { continue }
+            if alpha > 8.0 {
+                if left > col { left = col }
+                if right < col + 1 { right = col + 1 }
+                if top > row { top = row }
+                if bottom < row + 1 { bottom = row + 1 }
+            }
+            let dest = (row * dest_cols + col) * 4
+            target[dest + 3] = byte_value(alpha)
+            for channel in 0..3u64 {
+                let first = pixel + channel
+                let second = below + channel
+                let color = upper_left * source[first].to_f64() + upper_right * source[first + 4].to_f64() + lower_left * source[second].to_f64() + lower_right * source[second + 4].to_f64()
+                target[dest + channel] = byte_value(color / alpha)
+            }
+        }
+    }
+    rect[0] = left.to_u32()
+    rect[1] = top.to_u32()
+    rect[2] = right.to_u32()
+    rect[3] = bottom.to_u32()
+    1
+}

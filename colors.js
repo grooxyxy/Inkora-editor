@@ -126,7 +126,10 @@ function sampleCanvas(p){
   let x=Math.floor(p.x),y=Math.floor(p.y),el=$('loupe');
   let c=el.firstElementChild.getContext('2d',{willReadFrequently:true});
   c.imageSmoothingEnabled=false;c.clearRect(0,0,121,121);
-  for(const img of [base,ink])c.drawImage(img,x-5,y-5,11,11,0,0,121,121);
+  if(tiled){
+    c.save();c.scale(11,11);c.translate(5-x,5-y);
+    ctx.draw(c,y-5,11);PageTiles.paintText(c,page.layers,y-5,11);c.restore()
+  }else for(const img of [base,ink])c.drawImage(img,x-5,y-5,11,11,0,0,121,121);
   const hex=toHex(c.getImageData(60,60,1,1).data);
   c.lineWidth=1;c.strokeStyle='white';c.strokeRect(54.5,54.5,12,12);
   c.strokeStyle='#161820';c.strokeRect(55.5,55.5,10,10);

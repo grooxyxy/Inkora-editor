@@ -46,13 +46,14 @@ function dragBox(g){
 function queued(b,x=b.x,y=b.y){
   return {...locate(b),seedX:x,seedY:y,prepared:b.auto?b:null}
 }
-function finishBox(g){
+async function finishBox(g){
   const box=dragBox(g);
   if(box.w<6||box.h<6){
     const i=multi.findIndex(v=>Math.abs(v.x-box.x)<v.w/2&&Math.abs(v.y-box.y)<v.h/2);
     if(i>=0)multi.splice(i,1);else toast('Seret untuk membuat kotak seleksi.');
   }else if(config.pick==='scan'){
-    const a=Balloons.scan(ctx,box,config.tol);
+    const a=await Balloons.select(ctx,box,config.tol,true);
+    if(!a){position();return}
     const remaining=a.filter(b=>!multi.some(m=>Math.hypot(b.x-m.x,b.y-m.y)<Math.min(b.w,b.h)*.2));
     const n=remaining.length;
     while(remaining.length){
