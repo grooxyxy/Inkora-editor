@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const test=require('node:test');
 const {inflateSync}=require('node:zlib');
-const {encodePng}=require('../blood/png.js');
+const {encodePng,encodeBands}=require('../blood/png.js');
 const createBloodFilter=require('../blood/filter.js');
 const wasm=fs.readFileSync('blood/inkora-core.wasm');
 const filter=createBloodFilter(new WebAssembly.Instance(new WebAssembly.Module(wasm)));
@@ -78,3 +78,16 @@ for(const [width,height,alpha] of [[1,1,false],[43,19,true],[1024,201,false],[51
     assert.equal(await encodePng(context,filter,output.size),null)
   })
 }
+
+for(const channels of [3,4])test(`PNG strip boundaries, ${channels} channels`,async()=>{
+  const width=43,height=16385,step=1024;
+  const pixels=Uint8ClampedArray.from({length:width*height*4},(_,index)=>index%4===3&&channels===3?255:(index*13+Math.floor(index/width))%256);
+  let consumed=0;
+  const output=await encodeBands({width,height,channels,step},async(top,rows)=>{
+    assert.equal(top,consumed);assert.ok(rows<=step);consumed+=rows;
+    return pixels.subarray(top*width*4,consumed*width*4)
+  },filter);
+  assert.equal(consumed,height);
+  const raw=readPng(Buffer.from(await output.arrayBuffer()),width,height,channels);
+  assert.deepEqual(raw,new Uint8Array(channels===3?pixels.filter((value,index)=>index%4!==3):pixels))
+});
