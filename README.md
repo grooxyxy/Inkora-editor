@@ -149,7 +149,7 @@ Smart Repair dan ekspor PNG memakai satu Web Worker yang memuat `blood/inkora-co
 
 Operasi berikutnya memakai ulang worker dan modul. Pembatalan, kegagalan worker atau meninggalkan halaman menghentikan worker. Jika WASM tidak bisa dimuat, worker memakai JavaScript lalu mencoba memuat WASM lagi pada operasi berikutnya. Jika worker tidak tersedia, editor bisa menjalankan Smart Repair di JavaScript dan memakai ekspor PNG bawaan browser.
 
-Workflow **Inkora V6 - Blood WASM** mengompilasi ulang modul di GitHub Actions, menjalankan pengujian dan membuat dua artefak: `inkora-v6-blood` untuk hosting dan `inkora-v6-offline` untuk versi satu berkas. GitHub Pages memakai berkas di cabang `main`, bukan artefak Actions.
+Workflow **Inkora V6 - Blood WASM** mengompilasi ulang kedua modul di GitHub Actions, menjalankan pengujian dan menghasilkan `inkora-v6-blood` untuk hosting, `inkora-v6-offline` untuk versi satu berkas, serta `inkora-pixels-wasm` untuk pembaruan modul piksel saja. GitHub Pages memakai berkas di cabang `main`, bukan artefak Actions. Pemeriksaan terakhir gagal jika `blood/inkora-pixels.wasm` di cabang berbeda dari hasil kompilasi. Jika kode Blood berubah, perbarui berkas tersebut dari artefak yang telah diuji sebelum menggabungkan perubahan.
 
 Untuk membuat versi mandiri dari modul yang ada di repo, jalankan `node tools/standalone.cjs` lalu buka `dist/Inkora-V6.html`. Versi ini menyertakan worker, WASM, font dan gambar contoh. Jika membuka `index.html` versi terpisah langsung melalui `file:`, editor menggunakan jalur cadangan. Gunakan server lokal untuk menguji versi terpisah dengan WASM.
 
