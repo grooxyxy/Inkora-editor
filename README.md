@@ -2,12 +2,12 @@
 
 Editor webtoon statis dalam bahasa Indonesia. Semua pemrosesan gambar, huruf dan naskah berjalan di browser. Aplikasi tidak mengirimkan materi yang diimpor ke server dan tidak memerlukan token, model bahasa, atau instalasi Node.js.
 
-V6 memakai Blood WebAssembly untuk membantu Smart Repair dan kompresi PNG. Buka editor di GitHub Pages atau gunakan `Inkora-V6.html` untuk bekerja tanpa koneksi. Keduanya sudah menyertakan modul WASM, jadi kamu tidak perlu memasang compiler Blood.
+V6 memakai Blood WebAssembly untuk perspektif dan Warp, seleksi balon, perubahan latar halaman panjang, Smart Repair dan kompresi PNG. Buka editor di GitHub Pages atau gunakan `Inkora-V6.html` untuk bekerja tanpa koneksi. Keduanya sudah menyertakan modul WASM, jadi kamu tidak perlu memasang compiler Blood.
 
 ## Menayangkan di GitHub Pages
 
 1. Gunakan repositori ini atau ekstrak ZIP `inkora-v6-blood` dari GitHub Actions. Untuk alamat utama, gunakan nama `username.github.io` sesuai nama akunmu. Untuk alamat proyek, gunakan nama seperti `inkora`.
-2. Pastikan `index.html` langsung berada di akar cabang `main`, sejajar dengan `assets/`, `fonts/`, `blood/`, semua skrip `.js` dan `inkora.css`. Sertakan `blood/inkora-core.wasm`. Pertahankan huruf besar dan kecil pada nama berkas.
+2. Pastikan `index.html` langsung berada di akar cabang `main`, sejajar dengan `assets/`, `fonts/`, `blood/`, semua skrip `.js` dan `inkora.css`. Sertakan `blood/inkora-core.wasm` dan `blood/inkora-pixels.wasm`. Pertahankan huruf besar dan kecil pada nama berkas.
 3. Buka **Settings → Pages → Build and deployment**. Pilih **Deploy from a branch**, cabang **main**, folder **/(root)**, lalu **Save**.
 4. Setelah proses publikasi selesai, gunakan alamat yang muncul di Pages. Untuk contoh repositori proyek di atas, alamatnya `https://username.github.io/inkora/`.
 
@@ -25,7 +25,8 @@ Simpan proyek lama dalam format `.inkora` untuk cadangan. Unggah versi mandiri s
 
 - Inkora menyimpan PNG, JPEG dan WebP statis yang dikenali sebagai `Blob` tanpa mengubahnya dulu menjadi Base64. Berkas proyek `.inkora` tetap menyertakan gambar agar bisa dibuka di perangkat lain.
 - Jika latar PNG asli belum diubah, **Latar tanpa layer teks** memakai berkas asli. **PNG** juga memakainya jika tidak ada layer teks yang terlihat. Metadata gambar asli ikut tersimpan.
-- Untuk gambar yang dirender ulang, Inkora membandingkan hasil kompresi PNG adaptif dengan PNG bawaan browser dan memilih yang lebih kecil. Transparansi dipertahankan. Mengonversi JPEG menjadi PNG tetap bisa menghasilkan berkas yang lebih besar.
+- Untuk halaman di atas 4.096 piksel tinggi atau 8 juta piksel, Inkora menggambar bagian yang terlihat beserta tepinya. Riwayat perubahan latar menyimpan potongan yang diedit. Buka kembali proyek tersebut di versi ini atau yang lebih baru supaya perubahan latar ikut terbaca.
+- Pilih **PNG** untuk halaman panjang. Pada browser dengan `CompressionStream`, Inkora mengekspornya per potongan tanpa membuat satu kanvas gabungan setinggi halaman. Untuk halaman biasa, Inkora membandingkan kompresi PNG adaptif dengan PNG bawaan browser dan memilih yang lebih kecil. Mengonversi JPEG menjadi PNG tetap bisa menghasilkan berkas yang lebih besar.
 - Jika browser mendukung pemilihan folder, pilih folder tujuan saat menyimpan. Inkora menulis ke subfolder `inkora` dan mengingat pilihan selama sesi tersebut. Di browser lain, berkas masuk ke unduhan biasa.
 - Di **Naskah**, tambahkan prefix seperti `():` untuk menghapusnya dari awal dialog saat mengisi balon. Teks naskah asli tidak berubah. Daftar prefix ikut disimpan di proyek.
 
@@ -124,7 +125,7 @@ Pendeteksi menelusuri kontur luar dan pasangan lekukan untuk memisahkan dua bida
 
 Smart Repair mengisi warna dengan interpolasi harmonik bertingkat. Mode Otomatis memeriksa detail di tepi lalu mencocokkan potongan tekstur bila perlu. Metode Garis mencari pergeseran yang berulang dalam sampel di luar seleksi, kemudian menghubungkan piksel yang cocok di kedua sisi. Alat ini memperkirakan detail yang hilang. Wajah, rambut, tulisan bertumpuk dan garis melengkung yang tertutup sepenuhnya masih dapat membutuhkan perbaikan manual.
 
-Impor halaman dibatasi hingga 43 juta piksel dan 32.767 piksel per sisi. Batas efektif bisa lebih rendah, tergantung browser serta RAM. Potong strip panjang menjadi beberapa halaman jika dibutuhkan. Proses pemulihan dibatasi sekitar 1,9 juta piksel per seleksi termasuk tepi sampel. Bekerjalah per kata atau per baris untuk mengurangi beban.
+Impor dibatasi hingga 43 juta piksel, lebar 32.767 piksel dan tinggi 65.535 piksel. Untuk tinggi di atas 32.767 piksel, gunakan PNG, JPEG atau WebP statis saat impor dan PNG saat ekspor. Pada lebar 800 piksel, batas luas mengizinkan tinggi sampai 53.750 piksel. Browser masih perlu membuka gambar sumber, jadi batas efektif bergantung pada format, browser dan RAM. Proses pemulihan dibatasi sekitar 1,9 juta piksel per seleksi termasuk tepi sampel.
 
 ## Pintasan
 
@@ -141,6 +142,8 @@ Impor halaman dibatasi hingga 43 juta piksel dan 32.767 piksel per sisi. Batas e
 | Ctrl + S, Ctrl + E | Simpan proyek, ekspor PNG |
 
 ## Blood dan WebAssembly
+
+`blood/pixels/pixels.blood` dikompilasi menjadi `blood/inkora-pixels.wasm`. Editor memakai modul ini untuk proyeksi teks dan pencarian batas perubahan piksel pada potongan latar. Worker memakai modul yang sama untuk mencari bidang yang tersambung saat memilih balon. Operasi piksel memiliki jalur cadangan JavaScript. Jalankan `node tests/pixels.cjs` untuk membandingkan batas perubahan, hasil Warp dan mask balon.
 
 Smart Repair dan ekspor PNG memakai satu Web Worker yang memuat `blood/inkora-core.wasm` saat pertama kali diperlukan. Filter minimum/maksimum di `blood/inkora.blood` membantu memproses mask dan memilih filter tiap baris PNG. `blood/png.js` menangani pengemasan PNG dan memakai `CompressionStream` untuk DEFLATE.
 

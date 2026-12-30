@@ -12,7 +12,7 @@ function repairPanel(){
     '<p class="sub">Hasil diterapkan ke latar. Tekan urungkan untuk membatalkan.</p>')
 }
 function resetMask(){
-  repairPending=null;mc.clearRect(0,0,mask.width,mask.height)
+  repairPending=null;mc.clearRect(0,0,mask.width,mask.height);tiled?.refresh('mask')
 }
 function repairActions(){
   if(repairPending){
@@ -25,9 +25,9 @@ function repairActions(){
     const b=$('compare'),last=lastRepair;
     b.onpointerdown=e=>{
       e.preventDefault();b.setPointerCapture(e.pointerId);
-      mc.putImageData(last.before,last.x,last.y);mask.style.opacity='1'
+      mc.putImageData(last.before,last.x,last.y);tiled?.refresh('mask');mask.style.opacity='1'
     };
-    b.onlostpointercapture=b.onpointerup=b.onpointercancel=()=>{mask.style.opacity='';mc.clearRect(0,0,page.w,page.h)};
+    b.onlostpointercapture=b.onpointerup=b.onpointercancel=()=>{mask.style.opacity='';resetMask()};
     $('doneCompare').onclick=()=>{lastRepair=null;showActions()}
   }
 }
@@ -53,10 +53,10 @@ function stopBloodWorker(){
   bloodWorker?.terminate();
   bloodWorker=null
 }
-async function runRaster(input,dialog){
+async function runRaster(input,dialog,readBand){
   const embedded=$('bloodWorkerSource');
   const blood=embedded||location.protocol!=='file:';
-  if(!blood&&input.bitmap)return null;
+  if(!blood&&(input.bitmap||readBand||input.detect))return null;
   const button=$('cancelRepair');
   let worker,url,cancel,aborted=false;
   try{
@@ -72,7 +72,15 @@ async function runRaster(input,dialog){
       url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));worker=new Worker(url);
     }
     return await new Promise((resolve,reject)=>{
-      worker.onmessage=({data})=>data.error?reject(new Error(data.error)):resolve(data);
+      worker.onmessage=({data})=>{
+        if(data.requestBand&&readBand){
+          try{
+            const band=readBand(data.top,data.rows);
+            worker.postMessage({band},[band.buffer||band])
+          }catch(error){reject(error)}
+        }else if(data.error)reject(new Error(data.error));
+        else resolve(data)
+      };
       worker.onerror=worker.onmessageerror=reject;
       cancel=()=>{aborted=true;reject(Error('cancel'))};
       dialog.oncancel=event=>{event.preventDefault();cancel()};
@@ -83,7 +91,7 @@ async function runRaster(input,dialog){
   }catch(error){
     if(blood)stopBloodWorker();
     if(aborted)return;
-    if(input.bitmap){console.warn('Memakai PNG bawaan browser:',error);return null}
+    if(input.bitmap||readBand||input.detect){console.warn('Memakai jalur cadangan:',error);return null}
     if(blood)console.warn('Smart Repair kembali ke JavaScript:',error);
     await new Promise(resolve=>requestAnimationFrame(resolve));
     if(!aborted)return computeRepair(input)

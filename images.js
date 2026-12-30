@@ -44,8 +44,9 @@ async function pageFromFile(file){
   let src=file.slice(0,file.size,type||file.type);
   const image=await loadImage(src);
   const {width,height}=image;
-  if(!validCanvas(width,height))throw Error('Gambar terlalu besar. Bagi menjadi beberapa panel di bawah 43 MP dan 32.767 piksel per sisi.');
+  if(!validCanvas(width,height))throw Error('Batas gambar: 43 MP, lebar 32.767 px, tinggi 65.535 px.');
   if(!type){
+    if(height>32767)throw Error('Gunakan PNG, JPEG, atau WebP statis untuk gambar di atas 32.767 px.');
     const canvas=document.createElement('canvas');
     canvas.width=width;canvas.height=height;
     try{
@@ -59,7 +60,7 @@ async function pageFromFile(file){
 async function projectBlob(project){
   const {pages,...settings}=project;
   const parts=[JSON.stringify({...settings,pages:[]}).slice(0,-2)];
-  const snapshots=pages.map(({src,...fields})=>({src,...clone(fields)}));
+  const snapshots=pages.map(({src,tiles,...fields})=>({src,tiles,...clone(fields)}));
   for(const [index,entry] of snapshots.entries()){
     if(index)parts.push(',');
     const src=entry.src instanceof Blob?await asURL(entry.src):entry.src;
@@ -85,10 +86,49 @@ async function workerPng(canvas){
   }
 }
 
+async function exportBands(format,mime){
+  const width=page.w,height=page.h,step=PageTiles.bandHeight(width);
+  const draw=(top,rows)=>tiled.renderBand(format,top,rows);
+  if(mime!=='image/png'||typeof CompressionStream==='undefined'){
+    if(height>32767||mime==='image/webp'&&height>16383)throw Error('Pilih PNG untuk halaman sepanjang ini.');
+    const output=document.createElement('canvas');output.width=width;output.height=height;
+    try{
+      const context=output.getContext('2d');
+      for(let top=0;top<height;top+=step){
+        const band=draw(top,Math.min(step,height-top));
+        context.drawImage(band,0,top);band.width=1
+      }
+      return await canvasBlob(output,mime)
+    }finally{output.width=output.height=1}
+  }
+  const dialog=$('waitRepair'),button=$('cancelRepair'),status=$('rasterStatus');
+  const bands={width,height,step,channels:format!=='text'&&page.src?.type==='image/jpeg'?3:4};
+  const transferable=typeof OffscreenCanvas!=='undefined'&&typeof OffscreenCanvas.prototype.transferToImageBitmap==='function';
+  const read=(top,rows,transfer=false)=>{
+    status.textContent='Mengompresi PNG · '+Math.round(100*(top+rows)/height)+'%';
+    const band=tiled.renderBand(format,top,rows,transfer);
+    try{return transfer?band.transferToImageBitmap():band.getContext('2d').getImageData(0,0,width,rows).data}
+    finally{band.width=band.height=1}
+  };
+  status.textContent='Menyiapkan PNG…';dialog.showModal();
+  try{
+    const result=await runRaster({bands},dialog,(top,rows)=>read(top,rows,transferable));
+    if(result!==null)return result?.png;
+    button.onclick=()=>dialog.close();
+    return await encodeBands(bands,async(top,rows)=>{
+      await new Promise(resolve=>setTimeout(resolve,0));
+      if(!dialog.open)throw new DOMException('Batal','AbortError');
+      return read(top,rows)
+    })
+  }catch(error){if(error.name!=='AbortError')throw error}
+  finally{button.onclick=null;dialog.close()}
+}
+
 async function renderExport(format){
   const background=format==='bg'||(format==='png'&&!page.layers.some(layer=>layer.visible));
-  if(background&&page.src instanceof Blob&&page.src.type==='image/png')return page.src;
+  if(background&&!page.tiles&&page.src instanceof Blob&&page.src.type==='image/png')return page.src;
   const mime='image/'+(['jpeg','webp'].includes(format)?format:'png');
+  if(typeof tiled!=='undefined'&&tiled)return exportBands(background?'bg':format,mime);
   const canvas=background?base:format==='text'?ink:document.createElement('canvas');
   const composite=canvas!==base&&canvas!==ink;
   try{
