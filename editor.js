@@ -12,15 +12,26 @@ const mobile=()=>matchMedia('(max-width:820px)').matches;
 const presets=['Inkora Comic','DM Sans','Bebas Neue','Caveat','Barlow Condensed','Lora','Arial','Georgia','Verdana','Times New Roman','Courier New'];
 const extraStyles={gradient:false,endColor:'#3376ff',direction:90,strokeGradient:false,strokeEnd:'#70c5ff',strokeDirection:90};
 const defaults={...typeDefaults,...extraStyles,font:'Inkora Comic',size:38,leading:114,tracking:0,bold:false,italic:false,underline:false,align:'center',color:'#161820',opacity:100,stroke:false,strokeColor:'#ffffff',strokeSize:4,shadow:false,shadowColor:'#302137',blur:6,offset:4,angle:0,visible:true};
-const fresh=()=>({version:1,title:'Senja Terakhir',pages:[],at:0,fonts:[],script:'',line:0,example:true});
+const fresh=()=>({version:1,title:'Senja Terakhir',pages:[],at:0,fonts:[],script:'',scriptPrefixes:[],line:0,example:true});
 let doc=fresh(),page=null,sel=null,tool='select',tab='props',view={x:0,y:0,z:.5,fit:'fit'},previousView;
 let busy=false,gesture=null,holdingSpace=false,mouse=null,multi=[],placing=false,preview=false,clonePoint=null,sourcePick=false;
 let config={scriptFlow:'style',cleanMode:'flat',cleanMethod:'auto',pick:'tap',read:'ltr',areaKind:'dialog',autoStyles:true,method:'auto',combine:false,seal:6,tol:32,brush:28,paint:'#ffffff',brushMode:'paint',repairMode:'all',threshold:42,spread:2,shape:'brush',autoClean:true,autoFit:true};
 const historyCache=new WeakMap();
-let undos=[],redos=[],coalesce='',lastTime=0,template={...defaults},db,saveTimer,toastTimer,pristine=true,dirty=false;
+let undos=[],redos=[],coalesce='',lastTime=0,template={...defaults},db,saveTimer,toastTimer,pristine=true,dirty=false,exportDir=null;
 const active=()=>page?.layers.find(l=>l.id===sel);
 const findLayer=id=>page.layers.find(l=>l.id===id);
-const scriptLines=()=>doc.script.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).map(s=>s.replace(/\\n/g,'\n'));
+function scriptPrefixes(){
+  if(!Array.isArray(doc.scriptPrefixes))doc.scriptPrefixes=[];
+  return doc.scriptPrefixes
+}
+function stripScriptPrefix(line){
+  let value=String(line??'').trim();
+  for(const prefix of [...scriptPrefixes()].sort((a,b)=>b.length-a.length)){
+    if(prefix&&value.startsWith(prefix))return value.slice(prefix.length).trimStart()
+  }
+  return value
+}
+const scriptLines=()=>doc.script.split(/\r?\n/).map(s=>stripScriptPrefix(s.replace(/\\n/g,'\n'))).filter(Boolean);
 const tooltip=(id,icon,title)=>'<button class="iconbtn" id="'+id+'" title="'+title+'" aria-label="'+title+'">'+ic(icon)+'</button>';
 function toast(text,time=2800){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,time)}
 function pop(btn,content,actions){
@@ -183,7 +194,7 @@ function useBubble(b,text,clean=true){
 }
 function changedRaster(){Balloons.reset();page.src=base.toDataURL('image/png');page.thumb=thumbnail(base)}
 function snapshot(){
-  return {src:page.src,thumb:page.thumb,layers:clone(page.layers),sel,line:doc.line}
+  return {src:page.src,thumb:page.thumb,layers:clone(page.layers),sel,line:doc.line,scriptPrefixes:clone(scriptPrefixes())}
 }
 function remember(key=''){
   const now=Date.now();
@@ -203,7 +214,7 @@ async function historyMove(back){
     let s=src.at(-1),img=s.src!==page.src?await loadImage(s.src):null;
     dest.push(snapshot());src.pop();coalesce='';
     if(img){Balloons.reset();ctx.clearRect(0,0,page.w,page.h);ctx.drawImage(img,0,0)}
-    page.src=s.src;page.thumb=s.thumb;page.layers=s.layers;sel=s.sel;doc.line=s.line;
+    page.src=s.src;page.thumb=s.thumb;page.layers=s.layers;sel=s.sel;doc.line=s.line;doc.scriptPrefixes=s.scriptPrefixes||[];
     multi=[];placing=false;mc.clearRect(0,0,page.w,page.h);tool='select';
     historyButtons();sync();saveSoon()
   }finally{busy=false}
@@ -241,7 +252,6 @@ function saveNow(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveNow()});
 window.addEventListener('pagehide',saveNow);
-const loadImage=src=>new Promise((resolve,reject)=>{let i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(new Error('Gambar tidak bisa dibaca.'));i.src=src});
 const asURL=file=>new Promise((resolve,reject)=>{let r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.readAsDataURL(file)});
 function thumbnail(img){
   let c=document.createElement('canvas');c.width=84;c.height=Math.min(148,Math.round(img.height*84/img.width));
@@ -483,13 +493,14 @@ function layerPanel(){
   }
 }
 function scriptPanel(){
-  const lines=scriptLines();
+  const lines=scriptLines(),prefixes=scriptPrefixes();
   $('panel').innerHTML=block(heading('Naskah terjemahan','<button class="link" id="importScript" title="TXT, TSV, atau SRT">'+ic('Upload')+'Impor naskah</button>')+
    '<p class="sub">Satu baris untuk satu balon. Gunakan <b>\\n</b> untuk memenggal dialog dalam balon yang sama.</p>'+
    '<textarea spellcheck="false" id="scriptInput" aria-label="Naskah terjemahan" placeholder="Tempel hasil terjemahan di sini…">'+esc(doc.script)+'</textarea>'+
    '<div class="row"><span class="sub" id="count"></span><button class="link" id="resetLine">Dari awal</button></div>'+
    '<button class="primary full" id="runScript">'+ic('MousePointerClick')+(placing?'Akhiri penempatan':'Pasang berurutan')+'</button>'+
    '<button class="outlined full" id="doMulti">'+ic('MessagesSquare')+(multi.length?'Isi '+multi.length+' balon terpilih':'Pilih beberapa balon')+'</button>'+
+   '<div class="stack"><label class="col"><span class="sub">Prefix yang dihapus saat mengisi balon</span><div class="row"><input id="prefixInput" maxlength="24" placeholder="Contoh: ():" aria-label="Prefix naskah"><button id="addPrefix" class="outlined">Tambah</button></div></label><div id="prefixList" class="col"></div></div>'+
    toggle('autoClean',config,'Bersihkan saat diisi')+toggle('autoFit',config,'Sesuaikan ukuran teks')+
    '<label class="col"><span class="sub">Warp · Pemenggalan dialog baru</span><select data-field="scriptFlow"><option value="style">Ikuti gaya teks</option>'+Object.entries(flowNames).map(([k,v])=>'<option value="'+k+'" '+(config.scriptFlow===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label>')+
    (page.layers.some(l=>l.bubble&&l.visible)?block('<button id="fitPage" class="outlined full">'+ic('Layers')+'Rapikan balon satu halaman</button>'):'')+
@@ -502,6 +513,19 @@ function scriptPanel(){
     $$('[data-line]').forEach(b=>b.onclick=()=>{doc.line=+b.dataset.line;startPlacing()});
     $('runScript').disabled=!rows.length;
   };queue();
+  const renderPrefixes=()=>{
+    $('prefixList').innerHTML=prefixes.map((prefix,i)=>'<div class="row item"><code>'+esc(prefix)+'</code><span class="space"></span><button class="iconbtn" data-prefix-remove="'+i+'" aria-label="Hapus prefix '+esc(prefix)+'">'+ic('Trash2')+'</button></div>').join('')||'<p class="sub">Belum ada prefix pengecualian.</p>';
+    $$('[data-prefix-remove]').forEach(button=>button.onclick=()=>{remember();prefixes.splice(+button.dataset.prefixRemove,1);doc.line=0;renderPrefixes();queue();saveSoon()})
+  };renderPrefixes();
+  const addPrefix=()=>{
+    const input=$('prefixInput'),prefix=input.value.trim();
+    if(!prefix)return toast('Masukkan prefix yang ingin dihapus.');
+    if(prefixes.includes(prefix))return toast('Prefix sudah ada.');
+    if(prefixes.length>=50)return toast('Batas 50 prefix tercapai.');
+    remember();prefixes.push(prefix);doc.line=0;input.value='';renderPrefixes();queue();saveSoon()
+  };
+  $('addPrefix').onclick=addPrefix;
+  $('prefixInput').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addPrefix()}};
   $('scriptInput').oninput=e=>{doc.script=e.target.value;doc.line=0;placing=false;$('runScript').innerHTML=ic('MousePointerClick')+'Pasang berurutan';queue();showActions();saveSoon()};
   $('resetLine').onclick=()=>{doc.line=0;sync();saveSoon()};
   $('importScript').onclick=()=>$('scriptFile').click();
@@ -812,40 +836,42 @@ window.addEventListener('blur',()=>{holdingSpace=false;pointers.clear();finishGe
 
 function safeName(s){return s.replace(/[\x00-\x1f\\/:*?"<>|]/g,'_').trim().slice(0,100).replace(/[. ]+$/,'')||'Inkora'}
 function fileBase(s){return safeName(s.replace(/\.[^.]+$/,''))}
-function download(blob,name){
+async function download(blob,name){
   if(!blob){toast('Ekspor gagal. Periksa batas ukuran kanvas browser.');return}
+  if(typeof showDirectoryPicker==='function'){
+    try{
+      const parent=exportDir||await showDirectoryPicker({mode:'readwrite'});
+      const dir=await parent.getDirectoryHandle('inkora',{create:true});
+      const file=await dir.getFileHandle(name,{create:true}),writer=await file.createWritable();
+      await writer.write(blob);await writer.close();exportDir=parent;toast('Disimpan di folder inkora: '+name);return
+    }catch(error){
+      if(error?.name==='AbortError')return;
+      exportDir=null
+    }
+  }
   let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
-function downloadProject(){
+async function downloadProject(){
   if(!page)return;
-  download(new Blob([JSON.stringify(doc)],{type:'application/json'}),safeName(doc.title.replace(/\.inkora$/i,''))+'.inkora')
+  const name=safeName(doc.title.replace(/\.inkora$/i,''))+'.inkora';
+  try{await download(await projectBlob(doc),name)}
+  catch{toast('Proyek tidak bisa disimpan. Periksa ketersediaan gambar dan ruang penyimpanan.')}
 }
 async function exportImage(format){
   if(!page||busy)return;
-  let c=document.createElement('canvas');c.width=page.w;c.height=page.h;
-  let g=c.getContext('2d'),filename=safeName(page.name||doc.title);
-  if(format==='jpeg'){g.fillStyle='white';g.fillRect(0,0,c.width,c.height)}
+  busy=true;
+  const suffix=format==='text'?'-teks':format==='bg'?'-latar':'';
+  const filename=safeName(page.name||doc.title)+suffix;
   try{
-    if(format!=='text')g.drawImage(base,0,0);else filename+='-teks';
-    if(format!=='bg')g.drawImage(ink,0,0);else filename+='-latar';
-    const mime='image/'+(['jpeg','webp'].includes(format)?format:'png');
-    const blob=await new Promise(resolve=>c.toBlob(resolve,mime,.96));
-    if(blob)download(blob,filename+'.'+blob.type.split('/')[1].replace('jpeg','jpg'));
-    else throw Error()
+    const blob=await renderExport(format);
+    if(blob)await download(blob,filename+'.'+blob.type.split('/')[1].replace('jpeg','jpg'))
   }catch{toast('Tidak dapat mengekspor gambar sebesar ini di browser ini.')}
+  finally{busy=false}
 }
 $('export').onclick=()=>pop($('export'),menu([['png','FileImage','PNG'],['jpeg','Image','JPEG'],['webp','ImageDown','WebP'],null,['text','Type','Teks transparan (PNG)'],['bg','Layers','Latar tanpa layer teks'],null,['project','FolderDown','Simpan proyek (.inkora)']]),
   {png:()=>exportImage('png'),jpeg:()=>exportImage('jpeg'),webp:()=>exportImage('webp'),text:()=>exportImage('text'),bg:()=>exportImage('bg'),project:downloadProject});
 function validCanvas(w,h){return Number.isInteger(w)&&Number.isInteger(h)&&w>0&&h>0&&w<=32767&&h<=32767&&w*h<=43000000}
-function pageFromImage(img,file){
-  if(!validCanvas(img.width,img.height))throw Error('Gambar terlalu besar. Bagi menjadi beberapa panel di bawah 43 MP dan 32.767 piksel per sisi.');
-  let c=document.createElement('canvas');c.width=img.width;c.height=img.height;
-  c.getContext('2d').drawImage(img,0,0);
-  let src=c.toDataURL();
-  if(src.length<20)throw Error('Ukuran kanvas tidak didukung pada perangkat ini.');
-  return {src,w:c.width,h:c.height,name:fileBase(file.name),thumb:thumbnail(c),layers:[]}
-}
 let addOnly=false;
 function chooseImages(append){addOnly=append;$('images').click()}
 $('open').onclick=()=>chooseImages(false);$('addPage').onclick=()=>chooseImages(true);
@@ -860,7 +886,7 @@ async function importFiles(files,append=false){
   for(let file of files){
     try{
       if(!/^image\/(png|jpeg|webp|gif|avif)$/.test(file.type)&&!/\.(png|jpe?g|webp|avif|gif)$/i.test(file.name))throw Error('Format tidak didukung. Gunakan PNG, JPG atau WebP.');
-      pages.push(pageFromImage(await loadImage(await asURL(file)),file))
+      pages.push(await pageFromFile(file))
     }catch(err){messages.push(err.message)}
   }
   busy=false;
@@ -888,7 +914,7 @@ function rename(){
 }
 $('project').onclick=()=>pop($('project'),menu([
   ['rename','Pencil','Ubah nama'],['save','FolderDown','Simpan proyek (.inkora)'],['open','FolderOpen','Buka proyek'],['fresh','FilePlus2','Proyek baru'],null,
-  ['sampleMulti','MessagesSquare','Latihan Multi V5'],['demo','FileImage','Tambah contoh mentah'],['prev','Eye','Pratinjau'],['guide','CircleHelp','Panduan']
+  ['sampleMulti','MessagesSquare','Latihan Multi V6'],['demo','FileImage','Tambah contoh mentah'],['prev','Eye','Pratinjau'],['guide','CircleHelp','Panduan']
 ]),{rename,save:downloadProject,open:()=>$('projectFile').click(),
   fresh:()=>ask('Mulai proyek baru?','Cadangan lokal akan diganti setelah kamu memilih gambar. Unduh proyek sekarang jika ingin membukanya lagi.',()=>{addOnly='fresh';$('images').click()}),
   sampleMulti:async()=>{
@@ -934,14 +960,15 @@ async function readScript(file){
 $('scriptFile').onchange=e=>{if(e.target.files[0])readScript(e.target.files[0]);e.target.value=''};
 function cleanProject(raw){
   if(raw.version!==1||!Array.isArray(raw.pages)||!raw.pages.length||!raw.pages[raw.at]||!Array.isArray(raw.fonts)||typeof raw.script!=='string')throw Error();
-  let o={...fresh(),title:String(raw.title).slice(0,120),at:+raw.at,script:raw.script,line:Math.max(0,parseInt(raw.line)||0),example:false};
+  let o={...fresh(),title:String(raw.title).slice(0,120),at:+raw.at,script:raw.script,scriptPrefixes:Array.isArray(raw.scriptPrefixes)?raw.scriptPrefixes.filter(v=>typeof v==='string'&&v.trim()&&v.length<=128).slice(0,50).map(v=>v.trim()):[],line:Math.max(0,parseInt(raw.line)||0),example:false};
   o.fonts=raw.fonts.map(f=>{
     if(presets.some(x=>x.toLowerCase()===String(f.family).toLowerCase())||!/^[\p{L}\p{N} _-]{1,120}$/u.test(f.family)||!/^data:application\/octet-stream;base64,[a-z0-9+/]+=*$/i.test(f.data))throw Error();
     return {family:String(f.family),data:String(f.data)}
   });
   const validSrc=s=>typeof s==='string'&&/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(s);
   o.pages=raw.pages.map((p,index)=>{
-    if(!validCanvas(p.w,p.h)||!validSrc(p.src)||!validSrc(p.thumb)||!Array.isArray(p.layers))throw Error();
+    const localImage=p.src instanceof Blob&&/^image\/(png|jpeg|webp)$/.test(p.src.type);
+    if(!validCanvas(p.w,p.h)||!(localImage||validSrc(p.src))||!validSrc(p.thumb)||!Array.isArray(p.layers))throw Error();
     const name=typeof p.name==='string'&&p.name.trim()||o.title+(raw.pages.length>1?'-'+String(index+1).padStart(2,'0'):'');
     return {src:p.src,thumb:p.thumb,name,w:p.w,h:p.h,layers:p.layers.map(l=>{
       let layer={id:uid(),text:String(l.text),x:+l.x,y:+l.y,w:clamp(+l.w,1,65534)};

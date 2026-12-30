@@ -1,5 +1,5 @@
 /* Local raster operations. Pixel coordinates are always in source resolution. */
-function makeCleaner(){
+function makeCleaner(filter){
   // Flood the dominant paper colour. A second exterior flood separates enclosed
   // ink islands from the outline, its shadows and the art outside the bubble.
   function bubble(ctx, px, py, tolerance=34) {
@@ -92,7 +92,8 @@ function makeCleaner(){
   }
 
   // Sliding-window max/min separable morphology, O(w*h), independent of radius.
-  function extrema(src,w,h,r,max){
+  const extrema=filter||slidingExtrema;
+  function slidingExtrema(src,w,h,r,max){
     let out=new Float32Array(w*h),tmp=new Float32Array(w*h),q=new Int32Array(Math.max(w,h));
     function pass(from,to,a,b,step,stride){
       for(let j=0;j<b;j++){

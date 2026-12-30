@@ -124,5 +124,5 @@ function demoMulti(){
   p.fillStyle=blue;p.strokeStyle='#47e6f5';p.lineWidth=6;p.fillRect(510,942,430,276);p.strokeRect(510,942,430,276);
   p.strokeStyle=outline;p.fillStyle='white';p.lineWidth=8;p.font='bold 38px "DM Sans"';
   p.strokeText('WISH SENT',725,1080);p.fillText('WISH SENT',725,1080);
-  return {name:'Latihan Multi V5',w:c.width,h:c.height,src:c.toDataURL(),thumb:thumbnail(c),layers:[]}
+  return {name:'Latihan Multi V6',w:c.width,h:c.height,src:c.toDataURL(),thumb:thumbnail(c),layers:[]}
 }
